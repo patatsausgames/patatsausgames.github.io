@@ -14,7 +14,7 @@ import { Placer } from './placement';
 import { buildPlanet } from './planet';
 import { Pond } from './pond';
 import { buildProps, type JumpSpots } from './props';
-import { buildBridges, buildSteppingStones, buildWater } from './river';
+import { bridgeCrossings, buildBridges, buildSteppingStones, buildWater } from './river';
 import { buildCanalHouses, buildLanterns, plantTrees } from './scenery';
 import { Terrain } from './terrain';
 import { Trees } from './trees';
@@ -53,11 +53,13 @@ export function buildWorld(scene: Scene, rand: Random = createRandom(WORLD_SEED)
   const pond = new Pond(ctx);
   buildWater(ctx);
   buildBridges(ctx);
-  buildSteppingStones(ctx);
+  const stoneHops = buildSteppingStones(ctx);
   const jumpSpots = buildProps(ctx);
 
   // routes need to know about every obstacle, the paths follow the routes, and greenery keeps off the paths
   const nav = new NavGraph(map);
+  for (const bridge of bridgeCrossings(ctx)) nav.addCrossing(bridge, false);
+  nav.addCrossing(stoneHops, true);
   const paths = buildPaths(ctx, nav);
   scatterBushes(ctx, paths);
   plantExtraTrees(ctx, trees);

@@ -14,7 +14,7 @@ export function buildPaths({ scene, terrain, map }: WorldContext, nav: NavGraph)
   const start = sph(88, 0);
   const routes = (['welcome', 'studio', 'game', 'contact'] as const).map((key) => [
     start,
-    ...nav.findRoute(start, map.landmark(key).dir),
+    ...nav.findRoute(start, map.landmark(key).dir).map((p) => p.dir),
   ]);
   // polygon offset keeps the ribbons from flickering against the ground
   const edge = toon({

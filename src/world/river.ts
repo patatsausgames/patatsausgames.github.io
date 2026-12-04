@@ -94,16 +94,35 @@ export function buildBridges({ scene, terrain, placer }: WorldContext): void {
   }
 }
 
-/** Hop across, or get wet. */
-export function buildSteppingStones({ scene, terrain, placer, ground }: WorldContext): void {
-  const lonDeg = 70;
-  const centreLat = terrain.riverLatitude(lonDeg * DEG);
+/** A spot on the river's centre line, `offset` world units north (+) or south (-) of it. */
+function acrossRiver(terrain: WorldContext['terrain'], lonDeg: number, offset: number): Vector3 {
+  return sph((terrain.riverLatitude(lonDeg * DEG) + offset / R) / DEG, lonDeg);
+}
+
+/** Bank-to-bank points for walking over each bridge, for route planning. */
+export function bridgeCrossings({ terrain }: WorldContext): Vector3[][] {
+  return terrain.bridges.map((b) => {
+    const beyondEnds = b.half * 1.15 * R;
+    const lonDeg = b.lon / DEG;
+    return [acrossRiver(terrain, lonDeg, beyondEnds), b.dir.clone(), acrossRiver(terrain, lonDeg, -beyondEnds)];
+  });
+}
+
+const STONE_LON = 70;
+const STONE_OFFSETS = [0.8, 0.27, -0.27, -0.8];
+/** Where you stand on either bank before hopping on, clear of the first stone. */
+const STONE_BANK = 1.6;
+
+/** Hop across, or get wet. Returns the hops from bank to bank, for route planning. */
+export function buildSteppingStones({ scene, terrain, placer, ground }: WorldContext): Vector3[] {
   const top = WATER_LEVEL + 0.1;
-  for (const offset of [-0.8, -0.27, 0.27, 0.8]) {
-    const dir = sph((centreLat + offset / R) / DEG, lonDeg);
+  const stones = STONE_OFFSETS.map((offset) => {
+    const dir = acrossRiver(terrain, STONE_LON, offset);
     const stone = solid(new CylinderGeometry(0.2, 0.26, 0.5, 9), C.stone);
     placer.place(stone, dir, { onGround: false, lift: top - 0.25 });
     scene.add(stone);
     ground.addPlatform({ dir, radius: 0.21 / R, top });
-  }
+    return dir;
+  });
+  return [acrossRiver(terrain, STONE_LON, STONE_BANK), ...stones, acrossRiver(terrain, STONE_LON, -STONE_BANK)];
 }

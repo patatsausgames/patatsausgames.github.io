@@ -17,7 +17,7 @@ import type { TyreSmoke } from './tyreSmoke';
 
 const R = PLANET_RADIUS;
 
-/** Driving controls: throttle and steer in -1..1 (steer + is left), handbrake held. */
+/** Driving controls: throttle and steer in -1..1 (steer + is left), handbrake (drift) held. */
 export interface DriveInput {
   throttle: number;
   steer: number;
@@ -113,6 +113,7 @@ export class Patatbak implements Body {
     player.pivot.quaternion.copy(this.pivot.quaternion);
     player.face = 0;
     player.avatar.visible = false;
+    this.model.driver.visible = true;
   }
 
   /** Park where we are and step out to the side. */
@@ -121,6 +122,7 @@ export class Patatbak implements Body {
     this.speed = 0;
     this.pivot.quaternion.copy(player.pivot.quaternion);
     player.avatar.visible = true;
+    this.model.driver.visible = false;
     player.face = Math.PI / 2;
     const { quat, prev, next, other } = this.tmp;
     quat.copy(player.pivot.quaternion);
@@ -141,6 +143,17 @@ export class Patatbak implements Body {
     if (!this.boarding) return;
     if (this.isWithinReach(player)) this.enter(player);
     else if (!player.target) this.boarding = false;
+  }
+
+  /** A little hop (Space or the Drift button), like a kart starting a drift. Long enough at speed to clear the river. */
+  hop(player: Player): void {
+    player.jump();
+  }
+
+  /** Stand still (after a splash). */
+  stop(): void {
+    this.speed = 0;
+    this.slip = 0;
   }
 
   /** Drive the player's pivot. */

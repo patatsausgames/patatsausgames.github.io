@@ -34,6 +34,11 @@ export interface PlayerSurroundings {
 const SLIDE_OFFSETS = [0, 0.6, -0.6, 1.2, -1.2];
 /** Falling off something this much higher means falling, not stepping down. */
 const STEP_DOWN = 0.35;
+/** Route points count as passed this close (radians): loosely in the open, exactly on bridges and stones. */
+const LOOSE_PASS = 0.07;
+const PRECISE_PASS = 0.02;
+/** In the air this close above the stone we're jumping to, stop moving and drop onto it. */
+const HOVER_STOP = 0.012;
 
 export class Player implements PlayerFooting {
   /** Rotating this moves the fry over the planet. */
@@ -51,6 +56,7 @@ export class Player implements PlayerFooting {
   height = 0;
   private velocityY = 0;
   grounded = true;
+  jumping = false;
   walking = false;
   target: WalkTarget | null = null;
   /** Where we last stood on dry land, for when we fall in the river. */
@@ -111,6 +117,7 @@ export class Player implements PlayerFooting {
     if (!this.grounded) return;
     this.velocityY = JUMP_VELOCITY;
     this.grounded = false;
+    this.jumping = true;
   }
 
   /** Swing the camera around the fry. The fry keeps facing the same way in the world. */
@@ -131,11 +138,13 @@ export class Player implements PlayerFooting {
       heading = Math.atan2(intent.x, intent.z);
       speed = 1;
     }
+    let hopAhead = false;
     if (this.target) {
       const step = this.followRoute(dt, around);
       if (step) {
         heading = step.heading;
         speed = step.speed;
+        hopAhead = step.hop;
         following = true;
       }
     }
@@ -153,11 +162,14 @@ export class Player implements PlayerFooting {
     if (Math.abs(wrapAngle(heading - this.face)) > 1.6) speed *= 0.25;
     // on a walk-to route the camera drifts lazily behind the fry, never snapping round
     if (following && Math.abs(heading) < 2.2) this.yawCamera(Math.max(-1, Math.min(1, heading)) * 0.9 * dt);
-    this.stepToward(heading, (-speed * WALK_SPEED * dt) / R, dt);
+    this.stepToward(heading, (-speed * WALK_SPEED * dt) / R, dt, hopAhead);
   }
 
-  /** Next heading and speed along the planned route, or null when we've arrived. */
-  private followRoute(dt: number, around: PlayerSurroundings): { heading: number; speed: number } | null {
+  /**
+   * Next heading and speed along the planned route (and whether the next point needs a jump),
+   * or null when we've arrived.
+   */
+  private followRoute(dt: number, around: PlayerSurroundings): { heading: number; speed: number; hop: boolean } | null {
     const target = this.target!;
     if (target.npc !== undefined) {
       target.dir = around.npcPosition(target.npc, target.dir);
@@ -169,19 +181,30 @@ export class Player implements PlayerFooting {
     }
     target.route ??= this.nav.findRoute(this.position(), target.dir);
     const route = target.route;
-    // intermediate points are passed loosely, the last one is the real goal
-    while (route.length > 1 && bearingFrom(this.pivot.quaternion, route[0]!).distance <= 0.07) route.shift();
+    // intermediate points are passed loosely, except on bridges and stones (and only after landing)
+    while (route.length > 1) {
+      const point = route[0]!;
+      const passAt = point.precise ? PRECISE_PASS : LOOSE_PASS;
+      if (bearingFrom(this.pivot.quaternion, point.dir).distance > passAt || (point.hop && !this.grounded)) break;
+      route.shift();
+    }
+    const next = route[0]!;
     const isLast = route.length <= 1;
-    const { heading, distance } = bearingFrom(this.pivot.quaternion, isLast ? target.dir : route[0]!);
+    const { heading, distance } = bearingFrom(this.pivot.quaternion, isLast ? target.dir : next.dir);
     if (isLast && distance < target.stop) {
       this.target = null;
       return null;
     }
-    return { heading, speed: isLast ? Math.min(1, distance * R * 1.5 + 0.25) : 1 };
+    // in the air above the stone we're aiming for: stop and drop onto it
+    if (next.hop && !this.grounded && distance < HOVER_STOP) return { heading, speed: 0, hop: true };
+    return { heading, speed: isLast ? Math.min(1, distance * R * 1.5 + 0.25) : 1, hop: next.hop };
   }
 
-  /** Try to step in direction `heading`; slide around things in the way. */
-  private stepToward(heading: number, step: number, dt: number): void {
+  /**
+   * Try to step in direction `heading`; slide around things in the way. With `hopAhead`, water
+   * straight ahead means jump (to the next stepping stone) instead of sliding along the bank.
+   */
+  private stepToward(heading: number, step: number, dt: number, hopAhead: boolean): void {
     const { quat, prev, next, other } = this.tmp;
     this.position(prev);
     quat.copy(this.pivot.quaternion);
@@ -196,6 +219,11 @@ export class Player implements PlayerFooting {
       if (!this.rules.blocksPlayer(prev, next, this, other)) {
         moved = true;
         break;
+      }
+      if (offset === 0 && hopAhead && this.grounded) {
+        this.jump(); // airborne, the water no longer blocks this step
+        moved = !this.rules.blocksPlayer(prev, next, this, other);
+        if (moved) break;
       }
     }
     if (moved) {
@@ -234,6 +262,7 @@ export class Player implements PlayerFooting {
         this.height = floor;
         this.velocityY = 0;
         this.grounded = true;
+        this.jumping = false;
         if (this.ground.isWater(up) && !this.ground.platformAt(up)) this.splash();
       }
     }
@@ -256,6 +285,7 @@ export class Player implements PlayerFooting {
     this.height = this.ground.heightAt(this.position(this.tmp.up), 5);
     this.velocityY = 0;
     this.grounded = true;
+    this.jumping = false;
     this.target = null;
     this.onSplash();
   }

@@ -166,13 +166,13 @@ export class Game {
       isDisabled: isTextMode,
       isChatting: () => this.chat.partner !== null,
       nextLine: () => this.chat.next(),
-      jump: () => {
-        if (!this.car.driving) this.player.jump();
-      },
+      jump: () => (this.car.driving ? this.car.hop(this.player) : this.player.jump()),
       walked: () => this.hint.hide(),
       toggleVehicle: () => this.toggleCar(),
     });
-    setupDrivePad(this.keyboard.virtual);
+    setupDrivePad(this.keyboard.virtual, (key) => {
+      if (key === 'handbrake') this.car.hop(this.player);
+    });
     new Pointer(options.canvas, this.cameraRig.camera, () => [this.world.planet, ...ctx.map.clickables], {
       clicked: () => this.hint.hide(),
       interact: (interaction) => this.interact(interaction),
@@ -217,7 +217,12 @@ export class Game {
     };
     this.player.onSplash = () => {
       this.cameraRig.snapTo(this.player.safeOrientation);
-      this.toast.show("<b>Plons!</b>Fries don't swim. Jump from stone to stone.");
+      if (this.car.driving) {
+        this.car.stop();
+        this.toast.show("<b>Plons!</b>The Patatbak doesn't float. Take a run-up and hop over, or use a bridge.");
+      } else {
+        this.toast.show("<b>Plons!</b>Fries don't swim. Jump from stone to stone.");
+      }
     };
     this.gold.onFound = (found, total) => {
       showGoldCount(found, total);
@@ -295,8 +300,8 @@ export class Game {
     const touch = window.matchMedia('(pointer: coarse)').matches;
     this.toast.show(
       touch
-        ? '<b>Vroem!</b>Use the buttons to drive. Hold Drift for a sideways slide.'
-        : '<b>Vroem!</b>W gas, S brake, A/D steer, hold Space to drift. F to get out.',
+        ? '<b>Vroem!</b>Use the buttons to drive. Tap Drift to hop, hold it to slide.'
+        : '<b>Vroem!</b>W gas, S brake, A/D steer. Space hops, hold it to drift. F to get out.',
       5,
     );
   }

@@ -21,6 +21,8 @@ export interface PatatbakModel {
   frontWheels: Group[];
   /** All four wheels, spun by the speed (around their local x axis). */
   wheels: Group[];
+  /** Your fry behind the wheel: only shown while you drive, the seat is empty when parked. */
+  driver: Group;
   /** Local positions of the rear wheels, where tyre smoke comes from. */
   rearWheelSpots: [number, number, number][];
 }
@@ -76,10 +78,18 @@ export function patatbakModel(): PatatbakModel {
   mayo.scale.set(1.3, 0.6, 1);
   body.add(mayo);
 
-  // the driver
+  // a seat sunk into the fries: cushion and backrest, waiting for you
+  body.add(at(solid(new BoxGeometry(0.5, 0.08, 0.42), COLORS.delft), 0, 0.73, 0.02));
+  const backrest = at(solid(new BoxGeometry(0.5, 0.34, 0.08), COLORS.delft), 0, 0.88, 0.24);
+  backrest.rotation.x = -0.18;
+  body.add(backrest);
+  body.add(noOutline(at(solid(new BoxGeometry(0.42, 0.05, 0.3), COLORS.delftLight), 0, 0.775, 0))); // the soft top
+
+  // the driver: your own fry, sitting on the seat
   const driver = fryModel();
   driver.scale.setScalar(0.62);
-  driver.position.set(0, 0.42, -0.02);
+  driver.position.set(0, 0.6, -0.02);
+  driver.visible = false;
   body.add(driver);
 
   // a wooden chip fork as antenna, with a tiny flag
@@ -115,6 +125,7 @@ export function patatbakModel(): PatatbakModel {
     body,
     frontWheels,
     wheels,
+    driver,
     rearWheelSpots: [
       [-0.5, 0.05, 0.55],
       [0.5, 0.05, 0.55],

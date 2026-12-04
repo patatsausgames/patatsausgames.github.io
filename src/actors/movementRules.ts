@@ -14,6 +14,8 @@ export interface PlayerFooting {
   /** Height above the base radius. */
   height: number;
   grounded: boolean;
+  /** In the air because of a jump (not from rolling off a ledge). */
+  jumping: boolean;
 }
 
 /** Fries keep this far apart (radians). */
@@ -54,10 +56,9 @@ export class MovementRules {
     const platform = this.ground.platformAt(next);
     if (platform && platform !== this.ground.platformAt(prev) && platform.top - footing.height > MAX_STEP_ONTO)
       return true;
-    if (footing.grounded) {
-      if (!platform && this.ground.isWater(next)) return true;
-      if (this.ground.heightAt(next, footing.height) - footing.height > MAX_SLOPE_STEP) return true;
-    }
+    // only a jump carries you over water: rolling off a bank at speed doesn't
+    if (!footing.jumping && !platform && this.ground.isWater(next)) return true;
+    if (footing.grounded && this.ground.heightAt(next, footing.height) - footing.height > MAX_SLOPE_STEP) return true;
     return false;
   }
 }
