@@ -1319,10 +1319,10 @@ addOutlines(skyRing, 0.45);
 const camRig = new THREE.Object3D();
 scene.add(camRig);
 camRig.add(camera);
-const CAM_FINAL = new THREE.Vector3(0, R + 5.4, 9.4); // far enough back to see the planet curve away and plenty of sky
+const CAM_FINAL = new THREE.Vector3(0, R + 4.4, 7.6);
 const CAM_START = new THREE.Vector3(0, R + 16, 22);
 camera.position.copy(reduceMotion ? CAM_FINAL : CAM_START);
-camera.rotation.x = -0.32;
+camera.rotation.x = -0.34;
 
 const sun = new THREE.DirectionalLight(0xfff1d6, 2.2);
 sun.position.set(7, R + 14, 9);
@@ -2023,11 +2023,11 @@ function resize() {
   const w = window.innerWidth, h = window.innerHeight;
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
-  // far enough back to see the planet curve away under a big sky; on tall phone screens a bit
-  // further back and tilted down more, so the fry sits above the info card
+  // close-up camera; on tall phone screens a little further back and tilted down more,
+  // so the fry sits above the info card
   const tall = w < h;
-  CAM_FINAL.set(0, R + (tall ? 6.8 : 5.4), tall ? 11.5 : 9.4);
-  camera.rotation.x = tall ? -0.44 : -0.32;
+  CAM_FINAL.set(0, R + (tall ? 5.6 : 4.4), tall ? 10 : 7.6);
+  camera.rotation.x = tall ? -0.44 : -0.34;
   camera.updateProjectionMatrix();
 }
 window.addEventListener('resize', resize);
