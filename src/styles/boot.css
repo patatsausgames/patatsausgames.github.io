@@ -1,0 +1,13 @@
+/* ---------- loading splash ---------- */
+.boot { display: none; }
+.booting .boot, .boot-fade .boot {
+  display: flex; position: fixed; inset: 0; z-index: 50; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+  background: linear-gradient(to bottom, #4f8fe0, #a9cff7 60%, #e9f3fd);
+  color: var(--delft); font-weight: 900; font-size: 1.15rem;
+}
+.boot img { width: 84px; height: 84px; filter: drop-shadow(5px 5px 0 var(--ink)); animation: boot-bob 1s ease-in-out infinite; }
+.boot span { background: var(--porcelain); border: 3px solid var(--ink); border-radius: 14px; padding: 6px 14px; box-shadow: 4px 4px 0 var(--ink); }
+.boot-night .boot { background: linear-gradient(to bottom, #10173a, #26336b 60%, #3d4a86); }
+.boot-fade .boot { opacity: 0; transition: opacity .7s ease; pointer-events: none; }
+@keyframes boot-bob { 0%, 100% { transform: translateY(0) rotate(-4deg); } 50% { transform: translateY(-12px) rotate(4deg); } }
+@media (prefers-reduced-motion: reduce) { .boot img { animation: none; } }

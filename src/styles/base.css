@@ -1,0 +1,25 @@
+@font-face { font-family: "Zen Maru Gothic"; font-weight: 500; font-display: swap; src: url("/fonts/zen-maru-gothic-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "Zen Maru Gothic"; font-weight: 700; font-display: swap; src: url("/fonts/zen-maru-gothic-latin-700-normal.woff2") format("woff2"); }
+@font-face { font-family: "Zen Maru Gothic"; font-weight: 900; font-display: swap; src: url("/fonts/zen-maru-gothic-latin-900-normal.woff2") format("woff2"); }
+
+:root {
+  --delft: #1F3C88;
+  --delft-soft: #4A5F96;
+  --porcelain: #F6F7FB;
+  --sauce: #F2D06B;
+  --sky-top: #4F9BE8;
+  --sky-mid: #A3CDF5;
+  --sky-bottom: #F0F8FF;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  font-family: "Zen Maru Gothic", "Hiragino Maru Gothic ProN", "Arial Rounded MT Bold", system-ui, sans-serif;
+  font-weight: 500;
+  color: var(--delft);
+  background: var(--porcelain);
+  line-height: 1.65;
+}
+a { color: inherit; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+:focus-visible { outline: 3px solid var(--sauce); outline-offset: 3px; border-radius: 8px; }
+

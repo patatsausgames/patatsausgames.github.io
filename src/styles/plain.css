@@ -1,0 +1,12 @@
+/* ---------- plain text mode (also the no-JS / no-WebGL version) ---------- */
+#world, #hint { display: none; }
+.plain main { max-width: 720px; margin: 0 auto; padding: 24px clamp(16px, 4vw, 28px) 32px; display: grid; gap: 20px; }
+.plain nav button[data-go] { display: none; }
+.plain .toggle { display: none; }
+.plain.world-ready .toggle { display: inline-block; }
+.plain .where { display: none; }
+.plain .intro { padding: 32px 0 8px; }
+.intro h1 { font-weight: 900; font-size: clamp(2.2rem, 6vw, 3.6rem); line-height: 1.1; margin: 0 0 14px; }
+.intro p { margin: 0; max-width: 32em; color: var(--delft-soft); font-size: 1.15rem; }
+footer { max-width: 720px; margin: 0 auto; padding: 0 clamp(16px, 4vw, 28px) 40px; font-size: .9rem; color: var(--delft-soft); }
+

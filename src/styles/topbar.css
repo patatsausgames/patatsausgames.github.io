@@ -1,0 +1,19 @@
+/* ---------- top bar ---------- */
+.bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 18px clamp(16px, 3vw, 28px);
+}
+.brand { display: flex; align-items: center; gap: 12px; font-weight: 900; font-size: 1.15rem; text-decoration: none; }
+.brand img { width: 44px; height: 44px; display: block; }
+.world-ready.is-night:not(.plain) .brand { color: var(--porcelain); }
+.world-ready.is-night:not(.plain) .brand img { outline: 2px solid var(--porcelain); border-radius: 12px; }
+nav { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+nav button {
+  font: inherit; font-weight: 700; font-size: .95rem; color: var(--delft);
+  background: rgba(246, 247, 251, .85); border: 2px solid var(--delft); border-radius: 999px;
+  padding: 6px 14px; cursor: pointer;
+}
+nav button:hover { background: var(--porcelain); }
+nav button[aria-current="true"] { background: var(--sauce); }
+nav .toggle { border-style: dashed; }
+

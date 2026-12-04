@@ -1,0 +1,216 @@
+/**
+ * The Patatbak: your reward for finding all seven golden fries. A fry-tray car with a bit of
+ * arcade drift: the car points one way, but its momentum only follows slowly when the tyres
+ * lose grip (full lock at speed, or holding the handbrake).
+ */
+import { Object3D, Quaternion, type Scene, Vector3 } from 'three';
+import type { Body, MovementRules } from '../actors/movementRules';
+import type { Player } from '../actors/player';
+import { PLANET_RADIUS } from '../config';
+import { sph, upOf, wrapAngle } from '../math/sphere';
+import { addOutlines } from '../render/outlines';
+import type { Ground } from '../world/ground';
+import { tagInteraction } from '../world/interactions';
+import type { WorldMap } from '../world/worldMap';
+import { patatbakModel, type PatatbakModel } from './patatbakModel';
+import type { TyreSmoke } from './tyreSmoke';
+
+const R = PLANET_RADIUS;
+
+/** Driving controls: throttle and steer in -1..1 (steer + is left), handbrake held. */
+export interface DriveInput {
+  throttle: number;
+  steer: number;
+  handbrake: boolean;
+}
+
+/** Tuning, in world units, radians and seconds. */
+const TOP_SPEED = 7;
+const REVERSE_SPEED = 2.5;
+const ACCELERATION = 5;
+const BRAKING = 9;
+const COASTING_DRAG = 1.5;
+const STEER_RATE = 2.4;
+/** How fast the momentum lines up with the car again: high is grippy, low is a slide. */
+const GRIP = 9;
+const HANDBRAKE_GRIP = 1.2;
+const SLIDE_GRIP = 3;
+/** Get in when this close (radians). */
+const BOARDING_DISTANCE = 0.14;
+
+/** Places to park the car on the first visit, near the start (the first free one wins). */
+const PARKING_SPOTS = [sph(80, 40), sph(80, 320), sph(78, 100), sph(76, 250)];
+
+export class Patatbak implements Body {
+  /** Carries the car around the planet, like the player's pivot. */
+  readonly pivot = new Object3D();
+  readonly radius = 0.1;
+  unlocked = false;
+  driving = false;
+  /** Walking to the car to get in. */
+  private boarding = false;
+  private readonly model: PatatbakModel;
+  private speed = 0;
+  /** Direction of travel relative to where the car points (radians, + = sliding to the left). */
+  private slip = 0;
+  private steer = 0;
+  private smokeTimer = 0;
+  private readonly tmp = {
+    quat: new Quaternion(),
+    prev: new Vector3(),
+    next: new Vector3(),
+    other: new Vector3(),
+    world: new Vector3(),
+  };
+
+  constructor(
+    scene: Scene,
+    map: WorldMap,
+    private readonly rules: MovementRules,
+    private readonly ground: Ground,
+    private readonly smoke: TyreSmoke,
+  ) {
+    this.model = patatbakModel();
+    this.model.root.scale.setScalar(1.25);
+    this.model.root.position.y = R;
+    this.pivot.add(this.model.root);
+    addOutlines(this.model.root);
+    tagInteraction(this.model.root, { kind: 'vehicle' });
+    map.addClickable(this.model.root);
+    const spot = PARKING_SPOTS.find((d) => map.isFree(d, 0.12)) ?? PARKING_SPOTS[0]!;
+    this.pivot.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), spot);
+    this.pivot.visible = false;
+    scene.add(this.pivot);
+  }
+
+  position(out = new Vector3()): Vector3 {
+    return upOf(this.pivot.quaternion, out);
+  }
+
+  /** Show the parked car. */
+  unlock(): void {
+    this.unlocked = true;
+    this.pivot.visible = true;
+  }
+
+  /** Near enough to hop in? */
+  isWithinReach(player: Player): boolean {
+    return player.position(this.tmp.prev).angleTo(this.position(this.tmp.next)) < BOARDING_DISTANCE;
+  }
+
+  /** Walk over to the car; `update` gets in on arrival. */
+  walkOver(player: Player): void {
+    this.boarding = true;
+    player.walkTo(this.position(), BOARDING_DISTANCE * 0.6);
+  }
+
+  enter(player: Player): void {
+    this.driving = true;
+    this.boarding = false;
+    this.speed = 0;
+    this.slip = 0;
+    player.target = null;
+    player.pivot.quaternion.copy(this.pivot.quaternion);
+    player.face = 0;
+    player.avatar.visible = false;
+  }
+
+  /** Park where we are and step out to the side. */
+  exit(player: Player): void {
+    this.driving = false;
+    this.speed = 0;
+    this.pivot.quaternion.copy(player.pivot.quaternion);
+    player.avatar.visible = true;
+    player.face = Math.PI / 2;
+    const { quat, prev, next, other } = this.tmp;
+    quat.copy(player.pivot.quaternion);
+    for (const side of [1, -1]) {
+      player.pivot.quaternion.copy(quat);
+      player.pivot.rotateY(side * (Math.PI / 2));
+      player.pivot.rotateX(-0.13);
+      player.pivot.rotateY(-side * (Math.PI / 2));
+      player.position(next);
+      this.position(prev);
+      if (!this.rules.blocksPlayer(prev, next, player, other)) return;
+    }
+    player.pivot.quaternion.copy(quat); // no room: stay put next to it
+  }
+
+  /** While boarding: get in once there (or give up when the player walks off elsewhere). */
+  updateBoarding(player: Player): void {
+    if (!this.boarding) return;
+    if (this.isWithinReach(player)) this.enter(player);
+    else if (!player.target) this.boarding = false;
+  }
+
+  /** Drive the player's pivot. */
+  drive(dt: number, input: DriveInput, player: Player): void {
+    // throttle, brake and reverse
+    const before = this.speed;
+    if (input.throttle > 0) this.speed += (this.speed < 0 ? BRAKING : ACCELERATION) * dt;
+    else if (input.throttle < 0) this.speed -= (this.speed > 0 ? BRAKING : ACCELERATION * 0.6) * dt;
+    else this.speed -= Math.sign(this.speed) * Math.min(Math.abs(this.speed), COASTING_DRAG * dt);
+    this.speed = Math.min(TOP_SPEED, Math.max(-REVERSE_SPEED, this.speed));
+
+    // steering turns the car; the momentum follows as the tyres grip
+    this.steer += (input.steer - this.steer) * (1 - Math.pow(0.001, dt));
+    const pace = Math.min(1, Math.abs(this.speed) / 3) * Math.sign(this.speed);
+    const yaw = this.steer * STEER_RATE * pace * (input.handbrake ? 1.35 : 1) * dt;
+    player.yawCamera(yaw);
+    player.face = 0;
+    const cornering = Math.min(1, Math.max(0, (Math.abs(this.steer) * Math.abs(this.speed)) / TOP_SPEED - 0.6) / 0.4);
+    const grip = input.handbrake ? HANDBRAKE_GRIP : GRIP - (GRIP - SLIDE_GRIP) * cornering;
+    this.slip = wrapAngle(this.slip - yaw) * Math.exp(-grip * dt);
+    if (input.handbrake) this.speed *= 1 - 0.6 * dt;
+    this.speed *= 1 - 0.5 * Math.abs(Math.sin(this.slip)) * dt; // sliding scrubs speed
+
+    this.move(dt, player);
+    this.animate(dt, (this.speed - before) / Math.max(dt, 1e-3));
+  }
+
+  private move(dt: number, player: Player): void {
+    const { quat, prev, next, other } = this.tmp;
+    player.position(prev);
+    quat.copy(player.pivot.quaternion);
+    player.pivot.rotateY(this.slip);
+    player.pivot.rotateX((-this.speed * dt) / R);
+    player.pivot.rotateY(-this.slip);
+    player.position(next);
+    if (this.rules.blocksPlayer(prev, next, player, other)) {
+      // bonk: bounce back a little
+      player.pivot.quaternion.copy(quat);
+      this.speed *= -0.3;
+      this.slip *= 0.3;
+    }
+    player.walking = Math.abs(this.speed) > 0.2;
+  }
+
+  /** Follow the player while driving: lean into slides, steer and spin the wheels, puff smoke. */
+  private animate(dt: number, acceleration: number): void {
+    const m = this.model;
+    const fast = Math.min(1, Math.abs(this.speed) / 4);
+    m.body.rotation.z += (this.slip * 0.35 * fast - m.body.rotation.z) * (1 - Math.pow(0.001, dt));
+    m.body.rotation.x +=
+      (Math.max(-0.08, Math.min(0.08, acceleration * 0.012)) - m.body.rotation.x) * (1 - Math.pow(0.01, dt));
+    for (const w of m.frontWheels) w.rotation.y = this.steer * 0.45;
+    for (const w of m.wheels) w.rotation.x -= (this.speed * dt) / 0.2;
+
+    this.smokeTimer -= dt;
+    if (Math.abs(this.slip) > 0.22 && Math.abs(this.speed) > 2 && this.smokeTimer <= 0) {
+      this.smokeTimer = 0.04;
+      for (const [x, y, z] of m.rearWheelSpots) this.smoke.emit(m.root.localToWorld(this.tmp.world.set(x, y, z)));
+    }
+  }
+
+  /** Keep the car under the player while driving; sit on the ground either way. */
+  follow(player: Player): void {
+    if (this.driving) this.pivot.quaternion.copy(player.pivot.quaternion);
+    this.model.root.position.y =
+      R + (this.driving ? player.height : this.ground.heightAt(this.position(this.tmp.world)));
+  }
+
+  /** How fast we're going, 0..1, for the HUD. */
+  get pace(): number {
+    return Math.abs(this.speed) / TOP_SPEED;
+  }
+}

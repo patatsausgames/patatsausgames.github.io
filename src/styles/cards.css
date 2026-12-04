@@ -1,0 +1,94 @@
+/* ---------- content cards: comic stickers with an ink outline ---------- */
+:root { --ink: #1b1d2e; }
+.card {
+  position: relative;
+  background: var(--porcelain);
+  border: 3px solid var(--ink);
+  border-radius: 18px;
+  box-shadow: 6px 6px 0 var(--ink);
+  padding: 30px 28px 24px;
+}
+.card h2 { font-weight: 900; font-size: 1.6rem; line-height: 1.2; margin: 0 0 10px; color: var(--delft); }
+.card p { margin: 0 0 .8em; color: var(--delft-soft); }
+.card p:last-child { margin-bottom: 0; }
+.card .mail {
+  display: inline-block; font-weight: 900; font-size: 1.1rem; color: var(--ink); text-decoration: none;
+  background: var(--sauce); border: 3px solid var(--ink); border-radius: 12px; padding: 4px 12px;
+  box-shadow: 3px 3px 0 var(--ink); word-break: break-word; transition: transform .15s, box-shadow .15s;
+}
+.card .mail:hover { transform: translate(-2px, -2px); box-shadow: 5px 5px 0 var(--ink); }
+.card .where {
+  display: inline-block; font-size: .85rem; font-weight: 700; color: var(--ink); margin: 0 0 10px;
+  background: var(--sauce); border: 2px solid var(--ink); border-radius: 8px; padding: 1px 10px;
+  transform: rotate(-3deg);
+}
+.card .badge {
+  position: absolute; top: -26px; right: 18px; width: 64px; height: 64px;
+  background: var(--porcelain); border: 3px solid var(--ink); border-radius: 50%; box-shadow: 3px 3px 0 var(--ink);
+  display: grid; place-items: center; overflow: hidden;
+}
+.card .badge svg { width: 50px; height: 50px; overflow: visible; }
+.card.active .badge { animation: badge-pop .55s cubic-bezier(.3, 1.6, .5, 1) both; }
+@keyframes badge-pop { from { transform: scale(0) rotate(-30deg); } }
+/* small loops inside the badges */
+.spin { transform-box: fill-box; transform-origin: center; animation: spin 5s linear infinite; }
+.sway { transform-box: fill-box; transform-origin: top center; animation: sway 2.4s ease-in-out infinite; }
+.bob { animation: bob 1.8s ease-in-out infinite; }
+.peek { animation: peek 2.6s ease-in-out infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes sway { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
+@keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+@keyframes peek { 0%, 60%, 100% { transform: translateY(0); } 75% { transform: translateY(-9px); } }
+@media (prefers-reduced-motion: reduce) { .spin, .sway, .bob, .peek, .card.active .badge { animation: none !important; } }
+
+
+
+/* quests */
+.quests-btn {
+  display: none; font: inherit; font-weight: 700; font-size: .9rem; color: var(--delft); cursor: pointer; white-space: nowrap;
+  background: var(--sauce); border: 2px solid var(--delft); border-radius: 999px; padding: 3px 12px;
+}
+.world-ready:not(.plain) .quests-btn { display: inline-block; }
+.left { position: relative; }
+.quest-log {
+  display: none; position: absolute; left: 0; top: calc(100% + 10px); width: min(320px, calc(100vw - 24px));
+  background: var(--porcelain); border: 2px solid var(--delft); border-radius: 16px; box-shadow: 0 5px 0 var(--delft);
+  padding: 12px 16px; font-size: .95rem;
+}
+.world-ready:not(.plain) .quest-log.open { display: block; }
+.quest-log ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.quest-log li { display: grid; padding-left: 26px; position: relative; }
+.quest-log li::before { content: ""; position: absolute; left: 0; top: 3px; width: 16px; height: 16px; border: 2px solid var(--delft); border-radius: 5px; background: var(--porcelain); }
+.quest-log li.done::before { background: var(--sauce); }
+.quest-log li.done b { text-decoration: line-through; }
+.quest-log li.ready span { font-weight: 700; }
+.quest-log li span { color: var(--delft-soft); }
+.quest-log p { margin: 0; color: var(--delft-soft); }
+
+/* the conversation as a comic speech bubble above the fry */
+.world-ready:not(.plain) #talk.as-bubble {
+  position: fixed; left: var(--bx); top: var(--by); bottom: auto; width: 340px;
+  transform: translate(-50%, calc(-100% - 22px));
+}
+#talk.as-bubble::after {
+  content: ""; position: absolute; left: 50%; bottom: -13px; width: 22px; height: 22px; margin-left: -11px;
+  background: var(--porcelain); border-right: 3px solid var(--ink); border-bottom: 3px solid var(--ink);
+  transform: rotate(45deg);
+}
+
+/* conversations with the locals */
+.talk #talk-name { font-weight: 900; font-size: 1.2rem; color: var(--delft); display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.talk #talk-name::before { content: ""; width: 16px; height: 16px; border-radius: 50%; background: var(--dot, #FFF6DC); border: 2px solid var(--delft); }
+.talk .talk-line { color: var(--delft); font-size: 1.1rem; }
+.talk .talk-line a { font-weight: 700; }
+.talk-actions { display: flex; gap: 8px; margin-top: 14px; }
+.talk-actions button {
+  font: inherit; font-weight: 700; font-size: .95rem; color: var(--delft); cursor: pointer;
+  background: var(--sauce); border: 2px solid var(--delft); border-radius: 999px; padding: 5px 16px;
+}
+.talk-actions button.quiet { background: transparent; }
+.plain .talk { display: none; }
+.fries h3 { font-weight: 900; font-size: 1.1rem; margin: 14px 0 4px; }
+.fries .npc p { margin: 0 0 .4em; }
+.world-ready:not(.plain) .fries { display: none; }
+
