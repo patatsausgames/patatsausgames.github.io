@@ -1089,13 +1089,19 @@ let skyYaw = 0;
 /* ---------- fries: the player and the locals ---------- */
 function makeFry({ band = C.delft, sauce = C.cream, sauce2 = null } = {}) {
   const body = new THREE.Group();
-  const cone = mesh(new THREE.CylinderGeometry(0.4, 0.2, 0.72, 10), C.porcelain);
-  cone.position.y = 0.42;
+  // cup top sits just under the band, and the band is an open ring closed by a fry-coloured
+  // filling: no two faces share a plane, so nothing flickers on top of the cup
+  const cone = mesh(new THREE.CylinderGeometry(0.4, 0.2, 0.7, 10), C.porcelain);
+  cone.position.y = 0.41;
   body.add(cone);
-  const bandMesh = mesh(new THREE.CylinderGeometry(0.435, 0.41, 0.12, 10), band);
-  bandMesh.position.y = 0.72;
-  bandMesh.userData.noOutline = true;
+  const bandMesh = mesh(new THREE.CylinderGeometry(0.435, 0.41, 0.14, 10, 1, true), band);
+  bandMesh.position.y = 0.73;
   body.add(bandMesh);
+  const filling = mesh(new THREE.CircleGeometry(0.434, 10), 0xe9b949);
+  filling.rotation.x = -Math.PI / 2;
+  filling.position.y = 0.795;
+  filling.userData.noOutline = true;
+  body.add(filling);
   const friesPos = [[-0.2, 0.05, -0.18], [-0.08, -0.12, -0.05], [0.06, 0.1, 0.05], [0.18, -0.05, 0.15], [0, 0.15, 0.2], [-0.15, 0.12, 0.2]];
   friesPos.forEach(([x, z, rot]) => {
     const f = mesh(new THREE.BoxGeometry(0.08, 0.5, 0.08), C.sauce);
