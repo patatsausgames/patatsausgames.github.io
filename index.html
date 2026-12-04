@@ -4,12 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>PatatSaus Games</title>
-<meta name="description" content="PatatSaus Games is an independent game studio from the Netherlands, making story-driven games with heart. Walk around our tiny world to say hello.">
+<meta name="description" content="PatatSaus Games is a tiny game studio from the Netherlands. Walk around our little planet, talk to the fries and find out what's cooking.">
 <meta property="og:title" content="PatatSaus Games">
-<meta property="og:description" content="Tiny studio, generous portions. An independent game studio from the Netherlands.">
+<meta property="og:description" content="Tiny studio, generous portions. Come walk around our little planet.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://patatsausgames.com/">
-<meta property="og:image" content="https://patatsausgames.com/brand/patatsaus-games-logo-1024.png">
+<meta property="og:image" content="https://patatsausgames.com/brand/preview-1200x630.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#1F3C88">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/zen-maru-gothic-latin-900-normal.woff2" as="font" type="font/woff2" crossorigin>
@@ -58,20 +61,48 @@
   nav button[aria-current="true"] { background: var(--sauce); }
   nav .toggle { border-style: dashed; }
 
-  /* ---------- content cards (Delft tile frame) ---------- */
+  /* ---------- content cards: comic stickers with an ink outline ---------- */
+  :root { --ink: #1b1d2e; }
   .card {
+    position: relative;
     background: var(--porcelain);
-    border: 2px solid var(--delft);
-    border-radius: 16px;
-    outline: 1px solid var(--delft);
-    outline-offset: -9px;
-    padding: 26px 28px 24px;
+    border: 3px solid var(--ink);
+    border-radius: 18px;
+    box-shadow: 6px 6px 0 var(--ink);
+    padding: 30px 28px 24px;
   }
-  .card h2 { font-weight: 900; font-size: 1.55rem; line-height: 1.25; margin: 0 0 10px; }
+  .card h2 { font-weight: 900; font-size: 1.6rem; line-height: 1.2; margin: 0 0 10px; color: var(--delft); }
   .card p { margin: 0 0 .8em; color: var(--delft-soft); }
   .card p:last-child { margin-bottom: 0; }
-  .card .mail { font-weight: 900; font-size: 1.15rem; color: var(--delft); word-break: break-word; }
-  .card .where { font-size: .9rem; color: var(--delft-soft); margin: 0 0 6px; }
+  .card .mail {
+    display: inline-block; font-weight: 900; font-size: 1.1rem; color: var(--ink); text-decoration: none;
+    background: var(--sauce); border: 3px solid var(--ink); border-radius: 12px; padding: 4px 12px;
+    box-shadow: 3px 3px 0 var(--ink); word-break: break-word; transition: transform .15s, box-shadow .15s;
+  }
+  .card .mail:hover { transform: translate(-2px, -2px); box-shadow: 5px 5px 0 var(--ink); }
+  .card .where {
+    display: inline-block; font-size: .85rem; font-weight: 700; color: var(--ink); margin: 0 0 10px;
+    background: var(--sauce); border: 2px solid var(--ink); border-radius: 8px; padding: 1px 10px;
+    transform: rotate(-3deg);
+  }
+  .card .badge {
+    position: absolute; top: -26px; right: 18px; width: 64px; height: 64px;
+    background: var(--porcelain); border: 3px solid var(--ink); border-radius: 50%; box-shadow: 3px 3px 0 var(--ink);
+    display: grid; place-items: center; overflow: hidden;
+  }
+  .card .badge svg { width: 50px; height: 50px; overflow: visible; }
+  .card.active .badge { animation: badge-pop .55s cubic-bezier(.3, 1.6, .5, 1) both; }
+  @keyframes badge-pop { from { transform: scale(0) rotate(-30deg); } }
+  /* small loops inside the badges */
+  .spin { transform-box: fill-box; transform-origin: center; animation: spin 5s linear infinite; }
+  .sway { transform-box: fill-box; transform-origin: top center; animation: sway 2.4s ease-in-out infinite; }
+  .bob { animation: bob 1.8s ease-in-out infinite; }
+  .peek { animation: peek 2.6s ease-in-out infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes sway { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
+  @keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+  @keyframes peek { 0%, 60%, 100% { transform: translateY(0); } 75% { transform: translateY(-9px); } }
+  @media (prefers-reduced-motion: reduce) { .spin, .sway, .bob, .peek, .card.active .badge { animation: none !important; } }
 
 
 
@@ -100,11 +131,11 @@
   /* the conversation as a comic speech bubble above the fry */
   .world-ready:not(.plain) #talk.as-bubble {
     position: fixed; left: var(--bx); top: var(--by); bottom: auto; width: 340px;
-    transform: translate(-50%, calc(-100% - 22px)); border-width: 3px; box-shadow: 0 6px 0 rgba(31, 60, 136, .18);
+    transform: translate(-50%, calc(-100% - 22px));
   }
   #talk.as-bubble::after {
     content: ""; position: absolute; left: 50%; bottom: -13px; width: 22px; height: 22px; margin-left: -11px;
-    background: var(--porcelain); border-right: 3px solid var(--delft); border-bottom: 3px solid var(--delft);
+    background: var(--porcelain); border-right: 3px solid var(--ink); border-bottom: 3px solid var(--ink);
     transform: rotate(45deg);
   }
 
@@ -154,7 +185,7 @@
     position: absolute; left: 0; bottom: 0; width: 100%;
     opacity: 0; transform: translateY(12px); visibility: hidden;
     transition: opacity .35s ease, transform .35s ease, visibility 0s linear .35s;
-    box-shadow: 0 10px 0 rgba(31, 60, 136, .12);
+    
   }
   .world-ready:not(.plain) .card.active {
     opacity: 1; transform: none; visibility: visible; pointer-events: auto;
@@ -166,7 +197,7 @@
     z-index: 3; margin: 0; padding: 10px 44px 10px 20px; border-radius: 18px;
     width: max-content; max-width: calc(100vw - 24px);
     background: var(--sauce); color: var(--delft); font-weight: 700; font-size: 1rem;
-    border: 2px solid var(--delft); box-shadow: 0 5px 0 var(--delft);
+    border: 3px solid var(--ink); box-shadow: 4px 4px 0 var(--ink);
     animation: hint-in .6s cubic-bezier(.3, 1.5, .5, 1) .9s both;
     transition: opacity .4s ease, transform .4s ease;
   }
@@ -194,7 +225,7 @@
   #toast {
     display: none; position: fixed; left: 50%; bottom: clamp(16px, 4vw, 32px); transform: translate(-50%, 0) scale(.9);
     z-index: 4; padding: 14px 22px; border-radius: 18px; max-width: min(420px, calc(100vw - 32px)); text-align: center;
-    background: var(--porcelain); color: var(--delft); border: 3px solid var(--delft); box-shadow: 0 6px 0 var(--delft);
+    background: var(--porcelain); color: var(--delft); border: 3px solid var(--ink); box-shadow: 5px 5px 0 var(--ink);
     font-size: 1.05rem; opacity: 0; transition: opacity .3s ease, transform .3s cubic-bezier(.3, 1.5, .5, 1); pointer-events: none;
   }
   .world-ready:not(.plain) #toast { display: block; }
@@ -246,36 +277,42 @@
 <main>
   <div class="intro">
     <h1>Tiny studio, generous portions.</h1>
-    <p>PatatSaus Games is an independent game studio from the Netherlands.</p>
+    <p>PatatSaus Games is a one-person game studio from the Netherlands.</p>
   </div>
 
   <section class="card" data-spot="welcome">
+    <span class="badge" aria-hidden="true"><svg viewBox="0 0 64 64"><g class="bob"><rect x="6" y="14" width="52" height="7" rx="2" fill="#1b1d2e"/><rect x="10" y="21" width="44" height="5" rx="1" fill="#d4462f" stroke="#1b1d2e" stroke-width="2"/><rect x="15" y="20" width="7" height="38" rx="2" fill="#d4462f" stroke="#1b1d2e" stroke-width="2.5"/><rect x="42" y="20" width="7" height="38" rx="2" fill="#d4462f" stroke="#1b1d2e" stroke-width="2.5"/><rect x="12" y="31" width="40" height="5" rx="1" fill="#d4462f" stroke="#1b1d2e" stroke-width="2"/></g></svg></span>
     <p class="where">At the torii gate</p>
-    <h2>Welcome to PatatSaus Games</h2>
-    <p>A tiny independent game studio from the Netherlands, with a soft spot for Japan. Have a look around: the windmill, the snack stand and the postbox each have something to tell you.</p>
+    <h2>Welkom! Mind the sauce.</h2>
+    <p>You've landed on a very small planet. A one-person game studio lives here, along with a bunch of chatty fries. Walk around, poke things, jump on stuff. The koi don't bite.</p>
   </section>
 
   <section class="card" data-spot="studio">
+    <span class="badge" aria-hidden="true"><svg viewBox="0 0 64 64"><path d="M24 60 L28 26 H36 L40 60 Z" fill="#56705a" stroke="#1b1d2e" stroke-width="2.5" stroke-linejoin="round"/><path d="M26 27 L32 18 L38 27 Z" fill="#3b3d40" stroke="#1b1d2e" stroke-width="2.5" stroke-linejoin="round"/><g class="spin"><rect x="30" y="2" width="4" height="22" fill="#fff6dc" stroke="#1b1d2e" stroke-width="2"/><rect x="30" y="24" width="4" height="22" fill="#fff6dc" stroke="#1b1d2e" stroke-width="2"/><rect x="10" y="22" width="22" height="4" fill="#fff6dc" stroke="#1b1d2e" stroke-width="2"/><rect x="32" y="22" width="22" height="4" fill="#fff6dc" stroke="#1b1d2e" stroke-width="2"/><circle cx="32" cy="24" r="3.5" fill="#1b1d2e"/></g></svg></span>
     <p class="where">At the windmill</p>
-    <h2>What we make</h2>
-    <p>Story-driven games with heart, a retro touch and a little sauce on top. Games you can finish, with characters you'll miss when they're over.</p>
-    <p>We're a small studio, so every game is modest in size and big on care.</p>
+    <h2>Where the games get made</h2>
+    <p>One person, too much coffee and the occasional stroopwafel. That's the whole studio.</p>
+    <p>No fixed genre and no formula. Just games I'd love to play myself, served with a little extra sauce.</p>
   </section>
 
   <section class="card" data-spot="game">
+    <span class="badge" aria-hidden="true"><svg viewBox="0 0 64 64"><rect x="8" y="10" width="48" height="6" rx="2" fill="#7a5634" stroke="#1b1d2e" stroke-width="2"/><rect x="10" y="16" width="44" height="40" fill="#fff6dc"/><g class="peek"><rect x="22" y="36" width="5" height="16" fill="#f2d06b" stroke="#1b1d2e" stroke-width="1.5"/><rect x="29" y="33" width="5" height="19" fill="#f2d06b" stroke="#1b1d2e" stroke-width="1.5"/><rect x="36" y="36" width="5" height="16" fill="#f2d06b" stroke="#1b1d2e" stroke-width="1.5"/></g><g class="sway"><rect x="10" y="16" width="14" height="26" fill="#1f3c88" stroke="#1b1d2e" stroke-width="2"/></g><g class="sway" style="animation-delay:-.6s"><rect x="25" y="16" width="14" height="26" fill="#1f3c88" stroke="#1b1d2e" stroke-width="2"/></g><g class="sway" style="animation-delay:-1.2s"><rect x="40" y="16" width="14" height="26" fill="#1f3c88" stroke="#1b1d2e" stroke-width="2"/></g><rect x="6" y="50" width="52" height="8" rx="2" fill="#b88a5a" stroke="#1b1d2e" stroke-width="2"/></svg></span>
     <p class="where">At the snack stand</p>
-    <h2>Our first game is still behind the curtain</h2>
-    <p>It's nearly ready, and we'd rather show it to you properly than early. When its Steam page opens, the curtain goes up here first.</p>
+    <h2>Shh. Something's cooking.</h2>
+    <p>The first game is behind that curtain and it's nearly done. No peeking, the fries already tried.</p>
+    <p>When the Steam page opens, this snack stand hears it first. Then you.</p>
   </section>
 
   <section class="card" data-spot="contact">
+    <span class="badge" aria-hidden="true"><svg viewBox="0 0 64 64"><g class="peek" style="animation-duration:3.2s"><rect x="22" y="8" width="20" height="14" rx="1.5" fill="#fff" stroke="#1b1d2e" stroke-width="2"/><path d="M22 9 L32 17 L42 9" fill="none" stroke="#1b1d2e" stroke-width="2"/></g><rect x="18" y="16" width="28" height="42" rx="12" fill="#c8372d" stroke="#1b1d2e" stroke-width="2.5"/><rect x="24" y="24" width="16" height="3" rx="1.5" fill="#1b1d2e"/><rect x="25" y="34" width="14" height="9" rx="1" fill="#fff6dc" stroke="#1b1d2e" stroke-width="1.5"/></svg></span>
     <p class="where">At the postbox</p>
-    <h2>Say hello</h2>
-    <p>Press, playtesting, collaborations or just a chat about games.</p>
+    <h2>Post for the studio</h2>
+    <p>Press, playtesting, collabs, or just your favourite sauce. It all fits in here.</p>
     <a class="mail" href="mailto:hello@patatsausgames.com">hello@patatsausgames.com</a>
   </section>
 
   <section class="card talk" id="talk" data-spot="talk" aria-live="polite">
+    <span class="badge" aria-hidden="true"><img src="favicon.svg" alt="" style="width:44px;height:44px"></span>
     <p class="where" id="talk-name"></p>
     <p class="talk-line" id="talk-line"></p>
     <div class="talk-actions">
@@ -297,8 +334,8 @@
     </div>
     <div class="npc" data-npc="Joppie" data-sauce="#F2C84B" data-band="#2F7D5B">
       <h3>Joppie</h3>
-      <p>The studio makes story-driven games. Characters first, everything else after.</p>
-      <p>Small games you can actually finish. No endless grind, just good portions.</p>
+      <p>Rumour has it the studio only makes games Jimmy wants to play himself. Selfish? Genius? Bit of both.</p>
+      <p>And no endless grind. The only grinding around here is the pepper mill.</p>
     </div>
     <div class="npc" data-npc="Saté" data-sauce="#9A5B2E" data-band="#B03A2E">
       <h3>Saté</h3>

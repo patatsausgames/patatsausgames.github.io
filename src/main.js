@@ -66,7 +66,7 @@ function sph(lat, lon) {
 }
 const _basis = new THREE.Matrix4();
 // Stand obj on the planet at direction dir, with its local +z pointing toward faceDir.
-function orient(obj, dir, { face = UP, yaw = 0, lift = 0 } = {}) {
+function orient(obj, dir, { face = UP, yaw = 0, lift = 0, ground = true } = {}) {
   const y = dir.clone().normalize();
   let f = face.clone().sub(y.clone().multiplyScalar(y.dot(face)));
   if (f.lengthSq() < 1e-6) f = new THREE.Vector3(0, 0, 1).sub(y.clone().multiplyScalar(y.z));
@@ -75,7 +75,7 @@ function orient(obj, dir, { face = UP, yaw = 0, lift = 0 } = {}) {
   _basis.makeBasis(x, y, f);
   obj.quaternion.setFromRotationMatrix(_basis);
   if (yaw) obj.rotateY(yaw);
-  obj.position.copy(y).multiplyScalar(R + lift);
+  obj.position.copy(y).multiplyScalar(R + lift + (ground ? groundHeight(y) : 0));
   return obj;
 }
 function rng(seed) {
@@ -90,6 +90,66 @@ const rand = rng(42);
 
 const lanternMat = M({ color: C.cream, roughness: 1, flatShading: true, emissive: 0xffd58a, emissiveIntensity: 0.6 });
 const windowMat = M({ color: C.window, roughness: 1, flatShading: true, emissive: 0xffc96a, emissiveIntensity: 0 });
+
+
+/* ---------- terrain: rolling hills, a meandering river with banks, bridges ---------- */
+const WATER_H = -0.2;             // water surface, relative to the base radius
+const RIVER_BED = -0.5;
+const DEG = Math.PI / 180;
+function latLon(d) { return [Math.asin(THREE.MathUtils.clamp(d.y, -1, 1)), Math.atan2(d.x, d.z)]; }
+function riverLat(lon) { return (-30 + 6 * Math.sin(2 * lon)) * DEG; }
+function riverDist(d) { const [la, lo] = latLon(d); return Math.abs(la - riverLat(lo)); }
+function smooth(a, b, x) { const t = THREE.MathUtils.clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
+// spots that stay flat: landmarks, the start, the pond, the canal houses, bridges
+const FLAT = [
+  [sph(90, 0), 0.28], [sph(70, 180), 0.22], [sph(22, 160), 0.25], [sph(16, 255), 0.24], [sph(26, 78), 0.22],
+  [sph(44, 12), 0.26], [sph(-17, 213), 0.2], [sph(0, 321), 0.3],
+];
+// bridges sit across the river; [lon in degrees]
+const BRIDGES = [160, 330].map((lonDeg) => {
+  const lo = lonDeg * DEG, la = riverLat(lo);
+  return { lon: lo, lat: la, dir: sph(la / DEG, lonDeg), half: 0.14, width: 0.05 };
+});
+BRIDGES.forEach((b) => FLAT.push([b.dir, 0.2]));
+const HILL_DIRS = [new THREE.Vector3(0.3, 0.8, 0.5).normalize(), new THREE.Vector3(-0.7, 0.2, 0.6).normalize(), new THREE.Vector3(0.5, -0.4, -0.75).normalize()];
+function terrainHeight(d) {
+  let h = 0.32 * Math.sin(3.1 * d.dot(HILL_DIRS[0]) * Math.PI + 1.3)
+        + 0.22 * Math.sin(4.7 * d.dot(HILL_DIRS[1]) * Math.PI + 0.4)
+        + 0.14 * Math.sin(7.3 * d.dot(HILL_DIRS[2]) * Math.PI + 2.1);
+  h = Math.max(h, -0.15) * 0.9;
+  for (const [c, r] of FLAT) h *= smooth(r * 0.6, r + 0.12, d.angleTo(c));
+  const dr = riverDist(d);
+  return THREE.MathUtils.lerp(RIVER_BED, h, smooth(0.05, 0.13, dr));
+}
+// arched Japanese bridge deck: t runs from -1 (one bank) to 1 (the other)
+function bridgeAt(d) {
+  const [la, lo] = latLon(d);
+  for (const b of BRIDGES) {
+    let dl = lo - b.lon;
+    dl = Math.atan2(Math.sin(dl), Math.cos(dl));
+    if (Math.abs(dl * Math.cos(la)) > b.width) continue;
+    const t = (la - b.lat) / b.half;
+    if (Math.abs(t) <= 1) return { b, t, h: 0.55 * (1 - t * t) };
+  }
+  return null;
+}
+function isWater(d) { return terrainHeight(d) < WATER_H - 0.02 && !bridgeAt(d); }
+// things to stand on: { dir, rad (radians), top }
+const platforms = [];
+function platformAt(d) {
+  for (const p of platforms) if (d.angleTo(p.dir) < p.rad) return p;
+  return null;
+}
+// Height of the walkable surface under direction d, for something currently at height h
+function groundHeight(d, h = Infinity) {
+  let g = terrainHeight(d);
+  const br = bridgeAt(d);
+  if (br) g = Math.max(g, br.h);
+  const p = platformAt(d);
+  if (p && h >= p.top - 0.25) g = Math.max(g, p.top);
+  if (!br && !p && g < WATER_H) g = WATER_H; // standing "on" the water means falling in
+  return g;
+}
 
 /* ---------- canvas textures ---------- */
 function drawEmblem(ctx, cx, cy, s, colors) {
@@ -154,7 +214,7 @@ const clickables = [];
 
 const pathSamples = []; // filled once the walkable paths are known
 
-const planetGeo = new THREE.IcosahedronGeometry(R, 9);
+const planetGeo = new THREE.IcosahedronGeometry(R, 12);
 {
   const pos = planetGeo.attributes.position;
   const colors = new Float32Array(pos.count * 3);
@@ -166,10 +226,20 @@ const planetGeo = new THREE.IcosahedronGeometry(R, 9);
     for (let k = 0; k < 3; k++) cen.add(v.fromBufferAttribute(pos, i + k));
     cen.normalize();
     const r = rand();
-    col.setHex(r < 0.5 ? C.grass : r < 0.85 ? C.grass2 : C.grass3);
+    const th = terrainHeight(cen);
+    if (th < WATER_H - 0.05) col.setHex(0x7d8f6a);
+    else if (th < -0.03 && riverDist(cen) < 0.14) col.setHex(r < 0.5 ? C.path : 0xd9c896);
+    else col.setHex(r < 0.5 ? C.grass : r < 0.85 ? C.grass2 : C.grass3);
     for (let k = 0; k < 3; k++) col.toArray(colors, (i + k) * 3);
   }
   planetGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i).normalize();
+    const h = terrainHeight(v);
+    v.multiplyScalar(R + h);
+    pos.setXYZ(i, v.x, v.y, v.z);
+  }
+  planetGeo.computeVertexNormals();
 }
 const planet = new THREE.Mesh(planetGeo, M({ vertexColors: true, roughness: 1, flatShading: true }));
 planet.receiveShadow = true;
@@ -546,10 +616,146 @@ const koi = [];
   addObstacle(dir.clone().multiplyScalar(R), 1.7);
 }
 
+/* ---------- the river, bridges, stepping stones and things to jump on ---------- */
+{
+  // water: a band following the river at water level; the banks shape the shoreline
+  const pos = [], idx = [];
+  const N = 240, half = 0.13;
+  for (let i = 0; i <= N; i++) {
+    const lo = (i / N) * Math.PI * 2, la = riverLat(lo);
+    for (const sgn of [-1, 1]) {
+      const l2 = la + sgn * half;
+      pos.push(...new THREE.Vector3(Math.cos(l2) * Math.sin(lo), Math.sin(l2), Math.cos(l2) * Math.cos(lo)).multiplyScalar(R + WATER_H).toArray());
+    }
+    if (i > 0) { const k = i * 2; idx.push(k - 2, k - 1, k, k - 1, k + 1, k); }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  const water = new THREE.Mesh(geo, M({ color: C.delftLight, side: THREE.DoubleSide, transparent: true, opacity: 0.92 }));
+  water.userData.noOutline = true;
+  water.raycast = () => {};
+  water.receiveShadow = true;
+  scene.add(water);
+}
+// arched red bridges (taikobashi) where the paths can cross
+for (const b of BRIDGES) {
+  const g = new THREE.Group();
+  const L = b.half * R, W = b.width * R;
+  const n = 18;
+  for (let k = 0; k <= n; k++) {
+    const t = -1 + (2 * k) / n, z = t * L;
+    const y = 0.55 * (1 - t * t) - (z * z) / (2 * R);
+    const slope = (-1.1 * t) / L - z / R;
+    const plank = mesh(new THREE.BoxGeometry(W * 2, 0.08, ((2 * L) / n) * 1.08), k % 2 ? C.woodDark : C.wood);
+    plank.position.set(0, y - 0.04, z);
+    plank.rotation.x = -Math.atan(slope);
+    plank.userData.noOutline = true;
+    g.add(plank);
+    for (const sx of [-1, 1]) {
+      const rail = mesh(new THREE.BoxGeometry(0.07, 0.07, ((2 * L) / n) * 1.1), C.vermilion);
+      rail.position.set(sx * (W + 0.02), y + 0.42, z);
+      rail.rotation.x = -Math.atan(slope);
+      rail.userData.noOutline = true;
+      g.add(rail);
+      if (k % 3 === 0) {
+        const post = mesh(new THREE.BoxGeometry(0.08, 0.46, 0.08), C.vermilion);
+        post.position.set(sx * (W + 0.02), y + 0.2, z);
+        g.add(post);
+        if (k === 0 || k === n) {
+          const cap = mesh(new THREE.SphereGeometry(0.07, 8, 6), C.ink);
+          cap.position.set(sx * (W + 0.02), y + 0.5, z);
+          g.add(cap);
+        }
+      }
+    }
+  }
+  orient(g, b.dir, { ground: false });
+  scene.add(g);
+}
+// stepping stones: hop across, or get wet
+{
+  const lonDeg = 70, lo = lonDeg * DEG, la0 = riverLat(lo);
+  for (const off of [-0.8, -0.27, 0.27, 0.8]) {
+    const dir = sph((la0 + off / R) / DEG, lonDeg);
+    const top = WATER_H + 0.1;
+    const stone = mesh(new THREE.CylinderGeometry(0.2, 0.26, 0.5, 9), C.stone);
+    orient(stone, dir, { ground: false, lift: top - 0.25 });
+    scene.add(stone);
+    platforms.push({ dir, rad: 0.21 / R, top, stone: true });
+  }
+}
+// crates by the snack stand (the tall one hides something shiny)
+function crate(size, height) {
+  const g = new THREE.Group();
+  const box = mesh(new THREE.BoxGeometry(size, height, size), C.wood);
+  box.position.y = height / 2;
+  g.add(box);
+  for (const y of [0.06, height - 0.06]) {
+    const band = mesh(new THREE.BoxGeometry(size + 0.02, 0.07, size + 0.02), C.woodDark);
+    band.position.y = y;
+    band.userData.noOutline = true;
+    g.add(band);
+  }
+  return g;
+}
+const jumpSpots = {};
+[[sph(15, 172), 0.6, 0.5], [sph(12.3, 175.8), 0.6, 1.0]].forEach(([dir, size, top], i) => {
+  const c = crate(size, top);
+  orient(c, dir, { yaw: 0.3 });
+  scene.add(c);
+  platforms.push({ dir, rad: (size * 0.62) / R, top: top + groundHeight(dir) });
+  if (i === 1) jumpSpots.crate = dir;
+});
+// round hay bales by the windmill
+[[sph(6, 248), 0], [sph(4, 263), 1]].forEach(([dir, i]) => {
+  const g = new THREE.Group();
+  const bale = mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.75, 14), 0xe2c065);
+  bale.rotation.z = Math.PI / 2;
+  bale.position.y = 0.36;
+  g.add(bale);
+  for (const x of [-0.2, 0.2]) {
+    const tie = mesh(new THREE.CylinderGeometry(0.365, 0.365, 0.04, 14), 0xb08b3a);
+    tie.rotation.z = Math.PI / 2;
+    tie.position.set(x, 0.36, 0);
+    tie.userData.noOutline = true;
+    g.add(tie);
+  }
+  orient(g, dir, { yaw: i * 1.2 });
+  scene.add(g);
+  platforms.push({ dir, rad: 0.42 / R, top: 0.72 + groundHeight(dir) });
+  if (i === 0) jumpSpots.hay = dir;
+});
+// rocks scattered around, low enough to hop onto
+{
+  const rr = rng(11);
+  let made = 0, tries = 0;
+  while (made < 10 && tries++ < 400) {
+    const dir = new THREE.Vector3(rr() * 2 - 1, rr() * 2 - 1, rr() * 2 - 1).normalize();
+    if (riverDist(dir) < 0.16 || bridgeAt(dir)) continue;
+    if (obstacles.some((o) => dir.angleTo(o.dir) < o.rad + 0.15)) continue;
+    if (platforms.some((o) => dir.angleTo(o.dir) < o.rad + 0.15)) continue;
+    if (FLAT.some(([c, r]) => dir.angleTo(c) < r * 0.8)) continue;
+    const r = 0.3 + rr() * 0.18;
+    const rock = mesh(new THREE.IcosahedronGeometry(r, 0), rr() < 0.5 ? C.stone : 0xa9a395);
+    rock.scale.y = 0.75;
+    rock.position.y = r * 0.35;
+    const g = new THREE.Group();
+    g.add(rock);
+    orient(g, dir, { yaw: rr() * 6 });
+    scene.add(g);
+    platforms.push({ dir, rad: (r * 0.9) / R, top: r * 0.35 + r * 0.75 * 0.85 + groundHeight(dir) });
+    made++;
+  }
+}
+
 /* ---------- navigation: a net of points over the planet, routes found with A* ---------- */
 const NAV_MARGIN = 0.075;
 function isFree(dir, margin = NAV_MARGIN) {
   for (const o of obstacles) if (dir.angleTo(o.dir) < o.rad + margin) return false;
+  for (const p of platforms) if (dir.angleTo(p.dir) < p.rad + margin * 0.6) return false;
+  if (isWater(dir)) return false;
   return true;
 }
 const _sl = new THREE.Vector3();
@@ -661,13 +867,17 @@ function findRoute(a, b) {
     pts.forEach((p) => pathSamples.push(p));
     for (const [w, lift, m] of [[0.95, 0.03, edgeMat], [0.7, 0.045, sandMat]]) {
       const pos = [], idx = [];
+      let run = 0;
       for (let i = 0; i < pts.length; i++) {
         const p = pts[i];
+        if (bridgeAt(p) || isWater(p)) { run = 0; continue; } // the bridge deck takes over here
         const t = pts[Math.min(i + 1, pts.length - 1)].clone().sub(pts[Math.max(i - 1, 0)]);
         const side = new THREE.Vector3().crossVectors(p, t).normalize().multiplyScalar(w / 2);
-        const c = p.clone().multiplyScalar(R + lift);
+        const c = p.clone().multiplyScalar(R + lift + terrainHeight(p));
+        const k = pos.length / 3;
         pos.push(...c.clone().add(side).toArray(), ...c.clone().sub(side).toArray());
-        if (i > 0) { const k = i * 2; idx.push(k - 2, k - 1, k, k - 1, k + 1, k); }
+        if (run > 0) idx.push(k - 2, k - 1, k, k - 1, k + 1, k);
+        run++;
       }
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -687,9 +897,69 @@ for (let i = 0; i < 60; i++) {
   const dir = new THREE.Vector3(rand() * 2 - 1, rand() * 2 - 1, rand() * 2 - 1).normalize();
   if (pathSamples.some((p) => p.angleTo(dir) < 0.12)) continue;
   if (obstacles.some((o) => o.dir.angleTo(dir) < o.rad + 0.12)) continue;
+  if (!isFree(dir, 0.05) || riverDist(dir) < 0.15) continue;
   const b = bush();
   orient(b, dir, { yaw: rand() * 6 });
   scene.add(b);
+}
+
+
+// more trees in the emptier corners
+for (const [lat, lon, kind] of [[-48, 60, 's'], [-60, 320, 's'], [8, 200, 's'], [-42, 200, 'p'], [-65, 30, 'p'], [10, 118, 'p'], [-50, 140, 'p'], [55, 330, 's'], [38, 285, 'p']]) {
+  const dir = sph(lat, lon);
+  if (!isFree(dir, 0.08) || riverDist(dir) < 0.17) continue;
+  const inner = kind === 's' ? sakuraTree(0.9 + rand() * 0.3) : pineTree(0.9 + rand() * 0.3);
+  const t = new THREE.Group();
+  t.add(inner);
+  orient(t, dir, { yaw: rand() * 6 });
+  scene.add(t);
+  addObstacle(dir.clone().multiplyScalar(R), 0.42);
+  trees.push({ inner, shake: 0, sakura: -1 });
+  t.traverse((o) => { o.userData.tree = trees.length - 1; });
+  clickables.push(t);
+}
+// grass tufts and little flowers everywhere the ground is free
+{
+  const blade = new THREE.ConeGeometry(0.045, 0.32, 3);
+  blade.translate(0, 0.16, 0);
+  const flower = new THREE.IcosahedronGeometry(0.06, 0);
+  flower.translate(0, 0.16, 0);
+  const spots = [];
+  const gr = rng(23);
+  let tries = 0;
+  while (spots.length < 1500 && tries++ < 9000) {
+    const dir = new THREE.Vector3(gr() * 2 - 1, gr() * 2 - 1, gr() * 2 - 1).normalize();
+    if (riverDist(dir) < 0.135 || bridgeAt(dir)) continue;
+    if (!isFree(dir, 0.02)) continue;
+    if (pathSamples.some((p) => p.angleTo(dir) < 0.06)) continue;
+    spots.push(dir);
+  }
+  const blades = new THREE.InstancedMesh(blade, M({}), spots.length * 3);
+  const flowers = new THREE.InstancedMesh(flower, M({}), Math.floor(spots.length / 4));
+  const o = new THREE.Object3D(), col = new THREE.Color();
+  const greens = [0x6fa14e, 0x7fb35a, 0x5e9243, 0x8cbf63];
+  const petalsCol = [0xffffff, 0xf2d06b, 0xf4bccb, 0xd9c8f0];
+  let bi = 0, fi = 0;
+  spots.forEach((dir, i) => {
+    for (let k = 0; k < 3; k++) {
+      orient(o, dir, { yaw: gr() * 6 });
+      o.rotateY(k * 2.1);
+      o.rotateX((gr() - 0.5) * 0.6);
+      o.scale.setScalar(0.7 + gr() * 0.7);
+      o.updateMatrix();
+      blades.setMatrixAt(bi, o.matrix);
+      blades.setColorAt(bi++, col.setHex(greens[(i + k) % greens.length]));
+    }
+    if (i % 4 === 0 && fi < flowers.count) {
+      orient(o, dir, { yaw: gr() * 6 });
+      o.scale.setScalar(0.8 + gr() * 0.5);
+      o.updateMatrix();
+      flowers.setMatrixAt(fi, o.matrix);
+      flowers.setColorAt(fi++, col.setHex(petalsCol[fi % petalsCol.length]));
+    }
+  });
+  blades.receiveShadow = true;
+  scene.add(blades, flowers);
 }
 
 // Tulip field in Dutch stripes
@@ -872,7 +1142,7 @@ pivot.add(buddy);
 /* ---------- the locals: fries who wander and talk ---------- */
 // Their names, sauces and lines are read from index.html, so they can be edited without a rebuild.
 const npcs = [];
-const npcHomes = [sph(58, 120), sph(40, 232), sph(30, 40), sph(5, 175), sph(-8, 318), sph(-30, 95)];
+const npcHomes = [sph(58, 120), sph(40, 232), sph(30, 40), sph(5, 175), sph(-8, 318), sph(-48, 100)];
 function bubbleTexture(kind) {
   return canvasTex(128, 96, (ctx) => {
     const fill = kind === 'dots' ? '#ffffff' : '#f2d06b';
@@ -923,7 +1193,7 @@ shadowBlob.position.set(0, R + 0.03, 0);
 pivot.add(shadowBlob);
 
 // golden fries hidden around the planet
-const GOLD_KEY = 'patatsaus-golden-fries';
+const GOLD_KEY = 'patatsaus-golden-fries-v2';
 let goldFound = [];
 try { goldFound = JSON.parse(localStorage.getItem(GOLD_KEY) || '[]'); } catch (e) { goldFound = []; }
 const goldFries = [];
@@ -931,11 +1201,15 @@ const goldFries = [];
   const goldMat = M({ color: 0xffc93c, emissive: 0xffa000, emissiveIntensity: 0.35 });
   const grng = rng(7);
   let tries = 0;
-  while (goldFries.length < 7 && tries++ < 500) {
-    const dir = new THREE.Vector3(grng() * 2 - 1, grng() * 2 - 1, grng() * 2 - 1).normalize();
-    if (dir.y > 0.85) continue; // not right at the start
-    if (obstacles.some((o) => o.dir.angleTo(dir) < o.rad + 0.12)) continue;
-    if (goldFries.some((g) => g.dir.angleTo(dir) < 0.5)) continue;
+  const fixed = [jumpSpots.crate, jumpSpots.hay, sph(-42, 70)];
+  while (goldFries.length < 7 && tries++ < 800) {
+    let dir = fixed[goldFries.length];
+    if (!dir) {
+      dir = new THREE.Vector3(grng() * 2 - 1, grng() * 2 - 1, grng() * 2 - 1).normalize();
+      if (dir.y > 0.85) continue; // not right at the start
+      if (!isFree(dir, 0.1) || riverDist(dir) < 0.16) continue;
+      if (goldFries.some((g) => g.dir.angleTo(dir) < 0.5)) continue;
+    }
     const holder = new THREE.Group();
     const spin = new THREE.Group();
     const fry = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.75, 0.16), goldMat);
@@ -949,7 +1223,7 @@ const goldFries = [];
     const id = goldFries.length;
     const found = goldFound.includes(id);
     holder.visible = !found;
-    goldFries.push({ id, dir, holder, spin, found, pop: 0 });
+    goldFries.push({ id, dir, holder, spin, found, pop: 0, h: groundHeight(dir) });
   }
 }
 
@@ -1162,7 +1436,7 @@ for (let i = 0; i < PETALS; i++) {
   const y = tree.dir;
   const t1 = new THREE.Vector3().crossVectors(y, Math.abs(y.y) < 0.9 ? UP : new THREE.Vector3(1, 0, 0)).normalize();
   const t2 = new THREE.Vector3().crossVectors(y, t1);
-  petalState.push({ y, t1, t2, s: tree.s, h: rand() * 2.2, ox: (rand() - 0.5) * 2, oz: (rand() - 0.5) * 2, speed: 0.25 + rand() * 0.25, phase: rand() * 6 });
+  petalState.push({ y, t1, t2, s: tree.s, base: groundHeight(y), h: rand() * 2.2, ox: (rand() - 0.5) * 2, oz: (rand() - 0.5) * 2, speed: 0.25 + rand() * 0.25, phase: rand() * 6 });
 }
 const _p = new THREE.Object3D();
 function updatePetals(dt, time) {
@@ -1171,7 +1445,7 @@ function updatePetals(dt, time) {
     p.h -= p.speed * dt;
     if (p.h < 0.02) { p.h = 2.2 * p.s; p.ox = (rand() - 0.5) * 2; p.oz = (rand() - 0.5) * 2; p.speed = 0.25 + rand() * 0.25; }
     const sway = Math.sin(time * 1.3 + p.phase) * 0.35;
-    _p.position.copy(p.y).multiplyScalar(R + p.h)
+    _p.position.copy(p.y).multiplyScalar(R + p.base + p.h)
       .addScaledVector(p.t1, (p.ox + sway) * p.s)
       .addScaledVector(p.t2, p.oz * p.s);
     _p.rotation.set(time * 2 + p.phase, time + p.phase, 0);
@@ -1265,6 +1539,17 @@ function blockedMove(prevUp, nextUp, self = null) {
     _bo.copy(UP).applyQuaternion(n.pivot.quaternion);
     const a = nextUp.angleTo(_bo);
     if (a < 0.085 && a < prevUp.angleTo(_bo)) return true;
+  }
+  const p = platformAt(nextUp);
+  if (self) {
+    // the locals stay on land and walk around things
+    if (isWater(nextUp) || p) return true;
+    return false;
+  }
+  if (p && p !== platformAt(prevUp) && p.top - ph > 0.28) return true; // too tall: jump first
+  if (grounded) {
+    if (!p && isWater(nextUp)) return true;              // no swimming, jump across instead
+    if (groundHeight(nextUp, ph) - ph > 0.35) return true; // too steep
   }
   return false;
 }
@@ -1394,9 +1679,11 @@ function updateNpcs(dt, time) {
         }
       }
     }
+    n.gh = groundHeight(_nu, 0);
+    n.body.parent.position.y = R + n.gh;
     n.body.position.y = n.walking ? Math.abs(Math.sin(time * 9 + n.name.length)) * 0.1 : Math.sin(time * 2 + n.name.length) * 0.02;
     n.body.rotation.z = n.walking ? Math.sin(time * 9 + n.name.length) * 0.1 : 0;
-    n.bubble.position.y = R + 1.75 + Math.sin(time * 3 + n.name.length) * 0.05;
+    n.bubble.position.y = R + (n.gh || 0) + 1.75 + Math.sin(time * 3 + n.name.length) * 0.05;
   }
 }
 
@@ -1564,7 +1851,7 @@ const _bubblePos = new THREE.Vector2();
 function placeTalkBubble() {
   if (!talking || !talkCard) return;
   if (window.innerWidth < 760) { talkCard.classList.remove('as-bubble'); return; }
-  _head.set(0, R + 1.95, 0);
+  _head.set(0, R + 1.95 + (talking.gh || 0), 0);
   talking.pivot.localToWorld(_head);
   _head.project(camera);
   if (_head.z > 1 || Math.abs(_head.x) > 1.1 || Math.abs(_head.y) > 1.1) { talkCard.classList.remove('as-bubble'); return; }
@@ -1631,8 +1918,22 @@ document.getElementById('help')?.addEventListener('click', () => {
 });
 
 /* ---------- play: jumping, trees, koi, golden fries ---------- */
-let jumpT = 0;
-function jump() { if (jumpT === 0) jumpT = 0.0001; }
+// height above the base radius, vertical speed, and whether we stand on something
+let ph = 0, vy = 0, grounded = true;
+const JUMP_V = 5.4, GRAVITY = 13;
+function jump() { if (grounded) { vy = JUMP_V; grounded = false; } }
+const lastSafe = new THREE.Quaternion();
+let safeTimer = 0;
+function splash() {
+  pivot.quaternion.copy(lastSafe);
+  camRig.quaternion.copy(lastSafe);
+  playerUp(upNow);
+  ph = groundHeight(upNow, 5);
+  vy = 0;
+  grounded = true;
+  target = null;
+  showToast('<b>Plons!</b>Fries don\'t swim. Jump from stone to stone.');
+}
 let sailBoost = 0;
 function shakeTree(i) {
   const t = trees[i];
@@ -1669,7 +1970,7 @@ function renderQuestLogThrottled(dt) { _qlT -= dt; if (_qlT <= 0) { _qlT = 1; re
 function checkGold() {
   for (const g of goldFries) {
     if (g.found) continue;
-    if (upNow.angleTo(g.dir) < 0.085) {
+    if (upNow.angleTo(g.dir) < 0.085 && Math.abs(ph - g.h) < 0.55) {
       g.found = true;
       g.pop = 0.5;
       const n = goldFries.filter((x) => x.found).length;
@@ -1696,6 +1997,21 @@ resize();
 const timer = new THREE.Timer();
 timer.connect(document);
 let intro = reduceMotion ? 1 : 0;
+{ // ?at=lat,lon,heading drops the player somewhere for the preview render
+  const at = (new URLSearchParams(location.search).get('at') || '').split(',').map(Number);
+  if (at.length === 3 && at.every(Number.isFinite)) {
+    pivot.quaternion.setFromUnitVectors(UP, sph(at[0], at[1]))
+      .multiply(new THREE.Quaternion().setFromAxisAngle(UP, at[2] * Math.PI / 180));
+  }
+}
+// ?shot=0.3 freezes the intro camera part-way (used to render the social preview image)
+const shotParam = parseFloat(new URLSearchParams(location.search).get('shot'));
+const SHOT = Number.isFinite(shotParam);
+if (SHOT) { intro = shotParam; document.documentElement.classList.add('shot'); }
+// ?cam=x,y,z,tx,ty,tz places the camera freely (rig space) for the preview render
+const camParam = (new URLSearchParams(location.search).get('cam') || '').split(',').map(Number);
+const CAM_FREE = camParam.length === 6 && camParam.every(Number.isFinite);
+const _camM = new THREE.Matrix4();
 camRig.quaternion.copy(pivot.quaternion);
 const norenPanels = snackStand.userData.noren;
 
@@ -1708,17 +2024,23 @@ function headingLag() {
   _lagQ.copy(camRig.quaternion).invert().multiply(pivot.quaternion);
   return 2 * Math.atan2(_lagQ.y, _lagQ.w);
 }
+const _pu2 = new THREE.Vector3();
 function frame() {
   requestAnimationFrame(frame);
   timer.update();
   const dt = Math.min(timer.getDelta(), 0.1);
   const time = timer.getElapsed();
 
-  if (intro < 1) {
+  if (intro < 1 && !SHOT) {
     intro = Math.min(1, intro + dt / 2.4);
   }
   const e = 1 - Math.pow(1 - intro, 3);
   camera.position.lerpVectors(CAM_START, CAM_FINAL, e);
+  if (CAM_FREE) {
+    camera.position.set(camParam[0], camParam[1], camParam[2]);
+    _camM.lookAt(camera.position, new THREE.Vector3(camParam[3], camParam[4], camParam[5]), UP);
+    camera.quaternion.setFromRotationMatrix(_camM);
+  }
 
   move(dt);
   updateNpcs(dt, time);
@@ -1730,14 +2052,33 @@ function frame() {
   skyRing.quaternion.copy(camRig.quaternion).multiply(_skyQ.setFromAxisAngle(UP, skyYaw + headingLag()));
   updateSpot();
 
-  // jumping
-  if (jumpT > 0) {
-    jumpT += dt / 0.55;
-    if (jumpT >= 1) jumpT = 0;
+  // gravity, landing, walking off edges
+  {
+    playerUp(_pu2);
+    const g = groundHeight(_pu2, ph);
+    if (grounded) {
+      if (g < ph - 0.35) { grounded = false; vy = 0; }
+      else ph = g;
+    }
+    if (!grounded) {
+      vy -= GRAVITY * dt;
+      ph += vy * dt;
+      if (ph <= g) {
+        ph = g;
+        vy = 0;
+        grounded = true;
+        if (isWater(_pu2) && !platformAt(_pu2)) splash();
+      }
+    }
+    if (grounded && !isWater(_pu2)) {
+      safeTimer -= dt;
+      if (safeTimer <= 0) { lastSafe.copy(pivot.quaternion); safeTimer = 0.25; }
+    }
+    buddy.position.y = R + ph;
+    const gUnder = Math.max(groundHeight(_pu2, ph), WATER_H);
+    shadowBlob.position.y = R + gUnder + 0.03;
+    shadowBlob.scale.setScalar(Math.max(0.4, 1 - (ph - gUnder) * 0.35));
   }
-  const jumpH = jumpT > 0 ? Math.sin(Math.PI * jumpT) * 0.9 : 0;
-  buddy.position.y = R + jumpH;
-  shadowBlob.scale.setScalar(1 - jumpH * 0.35);
   if (walking) walkedFor += dt;
   if (walkedFor > 6) hideHint();
 
@@ -1827,4 +2168,4 @@ document.body.classList.add('world-ready');
 setSpot('welcome');
 requestAnimationFrame(frame);
 
-window.__patatsaus = { goTo, pivot, landmarks, npcs, questState, flags, bottle, jump, shakeTree, splashKoi, burstFries, goldFries, walkTo: (dir) => { target = { dir, stop: 0.02 }; }, walkToNpc: (i) => { npcs[i].cooldown = false; target = { npc: i, dir: npcUp(npcs[i]), stop: 0.2 }; } };
+window.__patatsaus = { camera, goTo, pivot, landmarks, npcs, questState, flags, bottle, jump, sph, BRIDGES, state: () => ({ ph, grounded }), shakeTree, splashKoi, burstFries, goldFries, walkTo: (dir) => { target = { dir, stop: 0.02 }; }, walkToNpc: (i) => { npcs[i].cooldown = false; target = { npc: i, dir: npcUp(npcs[i]), stop: 0.2 }; } };
