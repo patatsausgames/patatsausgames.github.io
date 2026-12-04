@@ -235,6 +235,7 @@
   @media (pointer: coarse) { #hint .key-hint { display: none; } #hint .touch-hint { display: contents; } }
 
   .short { display: none; }
+  @media (min-width: 721px) and (max-width: 1180px) { .world-ready:not(.plain) #hint { top: 112px; } }
   @media (max-width: 720px) {
     .brand > span { display: none; }
     .brand img { width: 38px; height: 38px; }
@@ -254,9 +255,38 @@
   @media (prefers-reduced-motion: reduce) {
     .card, #hint { transition: none !important; }
   }
+
+  /* ---------- loading splash ---------- */
+  .boot { display: none; }
+  .booting .boot, .boot-fade .boot {
+    display: flex; position: fixed; inset: 0; z-index: 50; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+    background: linear-gradient(to bottom, #4f8fe0, #a9cff7 60%, #e9f3fd);
+    color: var(--delft); font-weight: 900; font-size: 1.15rem;
+  }
+  .boot img { width: 84px; height: 84px; filter: drop-shadow(5px 5px 0 var(--ink)); animation: boot-bob 1s ease-in-out infinite; }
+  .boot span { background: var(--porcelain); border: 3px solid var(--ink); border-radius: 14px; padding: 6px 14px; box-shadow: 4px 4px 0 var(--ink); }
+  .boot-night .boot { background: linear-gradient(to bottom, #10173a, #26336b 60%, #3d4a86); }
+  .boot-fade .boot { opacity: 0; transition: opacity .7s ease; pointer-events: none; }
+  @keyframes boot-bob { 0%, 100% { transform: translateY(0) rotate(-4deg); } 50% { transform: translateY(-12px) rotate(4deg); } }
+  @media (prefers-reduced-motion: reduce) { .boot img { animation: none; } }
 </style>
+<script>
+  // hide the text version while the little planet loads, so it doesn't flash by first
+  (function () {
+    var d = document.documentElement;
+    d.classList.add('booting');
+    var h = parseFloat(new URLSearchParams(location.search).get('hour'));
+    if (!isFinite(h)) { var n = new Date(); h = n.getHours() + n.getMinutes() / 60; }
+    if (h < 6.5 || h >= 20.5) d.classList.add('boot-night');
+    function unboot() { d.classList.remove('booting'); }
+    window.__unboot = unboot;
+    window.addEventListener('error', unboot);
+    setTimeout(function () { if (!document.body || !document.body.classList.contains('world-ready')) unboot(); }, 8000);
+  })();
+</script>
 </head>
 <body class="plain">
+<div class="boot" aria-hidden="true"><img src="logo.svg" alt=""><span>Frying up a tiny planet…</span></div>
 <canvas id="world" aria-hidden="true"></canvas>
 
 <div class="bar">
@@ -356,7 +386,7 @@
 </main>
 
 <div id="hint" role="note" aria-label="Controls">
-  <span class="key-hint"><span class="ctl"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows to walk</span><span class="ctl">Click anywhere to go there</span><span class="ctl"><kbd>Space</kbd> jump</span><span class="ctl"><kbd>E</kbd> keep talking</span></span>
+  <span class="key-hint"><span class="ctl"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows to walk</span><span class="ctl">Click anywhere to go there</span><span class="ctl"><kbd>Space</kbd> jump</span><span class="ctl"><kbd>Q</kbd><kbd>E</kbd> camera</span><span class="ctl"><kbd>Enter</kbd> next line</span></span>
   <span class="touch-hint"><span class="ctl">Tap to walk</span><span class="ctl">Tap your fry to jump</span><span class="ctl">Tap trees, the pond and the stand</span></span>
   <button type="button" id="hint-close" aria-label="Hide the controls">×</button>
 </div>
@@ -374,6 +404,6 @@
     window.scrollTo(0, 0);
   });
 </script>
-<script type="module" src="world.js"></script>
+<script type="module" src="world.js" onerror="window.__unboot && window.__unboot()"></script>
 </body>
 </html>

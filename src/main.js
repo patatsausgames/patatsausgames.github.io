@@ -1463,7 +1463,7 @@ function updatePetals(dt, time) {
 
 /* ---------- input ---------- */
 const keys = new Set();
-const keyMap = { ArrowUp: 'f', KeyW: 'f', ArrowDown: 'b', KeyS: 'b', ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r' };
+const keyMap = { ArrowUp: 'f', KeyW: 'f', ArrowDown: 'b', KeyS: 'b', ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', KeyQ: 'q', KeyE: 'e' };
 window.addEventListener('keydown', (e) => {
   if (document.body.classList.contains('plain')) return;
   if (talking && (e.code === 'KeyE' || (['Enter', 'Space'].includes(e.code) && !(e.target.closest && e.target.closest('a, button'))))) {
@@ -1562,13 +1562,23 @@ function blockedMove(prevUp, nextUp, self = null) {
 let walking = false;
 const prevUp = new THREE.Vector3();
 const nextUp = new THREE.Vector3();
+// The camera keeps its own heading; the fry turns to face where it walks, so the world no longer
+// spins around you. Arrow keys / WASD walk relative to the screen, Q and E swing the camera.
+let face = 0;                 // fry heading relative to the camera frame (0 = away from the camera)
+const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const _np = new THREE.Vector3();
+function yawCamera(rot) {
+  pivot.rotateY(rot);
+  skyYaw -= rot;
+  face = wrapA(face - rot);
+}
 function move(dt) {
-  let fwd = 0, turn = 0;
-  if (keys.has('f')) fwd += 1;
-  if (keys.has('b')) fwd -= 0.6;
-  if (keys.has('l')) turn += 1;
-  if (keys.has('r')) turn -= 1;
-  if (fwd || turn) target = null;
+  const ix = (keys.has('l') ? 1 : 0) - (keys.has('r') ? 1 : 0);
+  const iz = (keys.has('f') ? 1 : 0) - (keys.has('b') ? 1 : 0);
+  const orbit = (keys.has('q') ? 1 : 0) - (keys.has('e') ? 1 : 0);
+  if (orbit) yawCamera(orbit * TURN * 0.8 * dt);
+  let dirA = null, spd = 0, follow = false;
+  if (ix || iz) { target = null; dirA = Math.atan2(ix, iz); spd = 1; }
 
   if (target && target.npc !== undefined) {
     target.dir = npcUp(npcs[target.npc], target.dir || new THREE.Vector3());
@@ -1590,40 +1600,51 @@ function move(dt) {
     if (isLast && ang < target.stop) {
       target = null;
     } else {
-      const err = Math.atan2(-_v.x, -_v.z);
-      turn = THREE.MathUtils.clamp(err * 3, -1, 1);
-      fwd = Math.abs(err) < 0.5 ? (isLast ? Math.min(1, ang * R * 1.5 + 0.25) : 1) : 0.1;
+      dirA = Math.atan2(-_v.x, -_v.z);
+      spd = isLast ? Math.min(1, ang * R * 1.5 + 0.25) : 1;
+      follow = true;
     }
   }
-  if (turn) {
-    pivot.rotateY(turn * TURN * dt);
-    skyYaw -= turn * TURN * dt;
+
+  // face the walking direction (or the fry you're chatting with)
+  let faceGoal = dirA;
+  if (faceGoal === null && talking) {
+    _v.copy(npcUp(talking, _np)).applyQuaternion(_q.copy(pivot.quaternion).invert());
+    faceGoal = Math.atan2(-_v.x, -_v.z);
   }
+  if (faceGoal !== null) face = wrapA(face + wrapA(faceGoal - face) * (1 - Math.pow(0.0001, dt)));
+  buddy.rotation.y = face;
+
   walking = false;
-  if (fwd) {
-    playerUp(prevUp);
-    _q.copy(pivot.quaternion);
-    const step = (-fwd * SPEED * dt) / R;
-    let moved = false;
-    // try straight ahead first, then slide diagonally around whatever is in the way
-    for (const off of [0, 0.6, -0.6, 1.2, -1.2]) {
-      pivot.quaternion.copy(_q);
-      if (off) pivot.rotateY(off);
-      pivot.rotateX(off ? step * 0.8 : step);
-      if (off) pivot.rotateY(-off);
-      playerUp(nextUp);
-      if (!blockedMove(prevUp, nextUp)) { moved = true; break; }
-    }
-    if (moved) {
-      walking = true;
-      stuck = 0;
-    } else {
-      pivot.quaternion.copy(_q);
-      stuck += dt;
-      // blocked anyway (a fry in the way?): plan again, give up only after a while
-      if (target && stuck > 0.5 && !target.retried) { target.route = findRoute(playerUp(), target.dir); target.retried = true; stuck = 0; }
-      else if (stuck > 1.5) target = null;
-    }
+  if (dirA === null) return;
+  // turn on the spot first when the new direction is far behind
+  if (Math.abs(wrapA(dirA - face)) > 1.6) spd *= 0.25;
+  // on a walk-to route the camera drifts lazily behind the fry, never snapping round
+  if (follow && Math.abs(dirA) < 2.2) yawCamera(THREE.MathUtils.clamp(dirA, -1, 1) * 0.9 * dt);
+
+  playerUp(prevUp);
+  _q.copy(pivot.quaternion);
+  const step = (-spd * SPEED * dt) / R;
+  let moved = false;
+  // try the chosen direction first, then slide diagonally around whatever is in the way
+  for (const off of [0, 0.6, -0.6, 1.2, -1.2]) {
+    const a = dirA + off;
+    pivot.quaternion.copy(_q);
+    pivot.rotateY(a);
+    pivot.rotateX(off ? step * 0.8 : step);
+    pivot.rotateY(-a);
+    playerUp(nextUp);
+    if (!blockedMove(prevUp, nextUp)) { moved = true; break; }
+  }
+  if (moved) {
+    walking = true;
+    stuck = 0;
+  } else {
+    pivot.quaternion.copy(_q);
+    stuck += dt;
+    // blocked anyway (a fry in the way?): plan again, give up only after a while
+    if (target && stuck > 0.5 && !target.retried) { target.route = findRoute(playerUp(), target.dir); target.retried = true; stuck = 0; }
+    else if (stuck > 1.5) target = null;
   }
 }
 let stuck = 0;
@@ -2167,11 +2188,20 @@ function frame() {
     marker.scale.setScalar(1 + (1 - markerLife) * 0.6);
   }
   renderer.render(scene, camera);
+  if (!booted) {
+    // the first frame is on screen: fade the loading splash away
+    booted = true;
+    const d = document.documentElement;
+    d.classList.add('boot-fade');
+    d.classList.remove('booting');
+    setTimeout(() => d.classList.remove('boot-fade'), 800);
+  }
 }
+let booted = false;
 
 document.body.classList.remove('plain');
 document.body.classList.add('world-ready');
 setSpot('welcome');
 requestAnimationFrame(frame);
 
-window.__patatsaus = { camera, goTo, pivot, landmarks, npcs, questState, flags, bottle, jump, sph, BRIDGES, state: () => ({ ph, grounded }), shakeTree, splashKoi, burstFries, goldFries, walkTo: (dir) => { target = { dir, stop: 0.02 }; }, walkToNpc: (i) => { npcs[i].cooldown = false; target = { npc: i, dir: npcUp(npcs[i]), stop: 0.2 }; } };
+window.__patatsaus = { camera, goTo, getFace: () => face, pivot, landmarks, npcs, questState, flags, bottle, jump, sph, BRIDGES, state: () => ({ ph, grounded }), shakeTree, splashKoi, burstFries, goldFries, walkTo: (dir) => { target = { dir, stop: 0.02 }; }, walkToNpc: (i) => { npcs[i].cooldown = false; target = { npc: i, dir: npcUp(npcs[i]), stop: 0.2 }; } };
