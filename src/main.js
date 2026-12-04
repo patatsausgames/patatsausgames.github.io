@@ -1016,28 +1016,37 @@ scene.add(cloudRig);
 
 /* ---------- far-away planets: room to grow ---------- */
 const farPlanets = [];
-const skyRing = new THREE.Group(); // centred on the camera, yaw follows the player's turning
+// The sky is fixed to the world and only travels along with the camera's position, so walking
+// around the planet shows you new clouds, planets and stars instead of the ground spinning under a still sky.
+const skyRing = new THREE.Group();
 scene.add(skyRing);
+const skyCam = new THREE.Group(); // camera-locked bits (the sun/moon disc follows the light)
+scene.add(skyCam);
+// spread n directions evenly over a sphere, with a little jitter
+function sphereSpread(n, jitter = 0.25) {
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const y = 1 - (2 * (i + 0.5)) / n;
+    const r = Math.sqrt(1 - y * y), th = i * 2.399963 + (rand() - 0.5) * jitter;
+    out.push(new THREE.Vector3(Math.cos(th) * r, y, Math.sin(th) * r).normalize());
+  }
+  return out;
+}
 const cloudBand = new THREE.Group();
 skyRing.add(cloudBand);
 let skyYaw = 0;
 {
   const palette = [[0xf4bccb, 0xeaa0b4], [0xf2d06b, 0xe8c25a], [0x9fc0ea, 0x86ade0], [0xb9d39a, 0xa5c584], [0xd9c8f0, 0xc7b2e8], [0xf5d2b0, 0xeec09a]];
-  const extras = ['trees', 'ring', 'moon', 'houses', 'ring', 'moon', 'trees', 'houses', 'ring', 'moon', 'trees'];
+  const extras = ['trees', 'ring', 'moon', 'houses', 'ring', 'moon', 'trees', 'houses', 'ring', 'moon', 'trees', 'ring', 'houses', 'moon', 'trees', 'ring', 'moon', 'houses'];
+  const planetDirs = sphereSpread(extras.length, 0.6);
   const defs = extras.map((extra, i) => {
-    const az = (i / extras.length) * Math.PI * 2 + (rand() - 0.5) * 0.35;
-    const el = -0.3 + rand() * 0.27;
-    const dist = 150 + rand() * 50;
+    const p = planetDirs[i].multiplyScalar(150 + rand() * 50);
     const [a, b] = palette[i % palette.length];
-    return [Math.sin(az) * Math.cos(el) * dist, Math.sin(el) * dist, -Math.cos(az) * Math.cos(el) * dist, 2.6 + rand() * 3, a, b, extra];
+    return [p.x, p.y, p.z, 2.6 + rand() * 3, a, b, extra];
   });
-  for (let i = 0; i < 24; i++) {
-    const az = (i / 24) * Math.PI * 2 + (rand() - 0.5) * 0.25;
-    const el = -0.34 + rand() * 0.4;
-    const dist = 55 + rand() * 70;
+  for (const d of sphereSpread(72, 0.5)) {
     const c = makeCloud(3.2 + rand() * 3.5);
-    c.position.set(Math.sin(az) * Math.cos(el) * dist, Math.sin(el) * dist, -Math.cos(az) * Math.cos(el) * dist);
-    c.lookAt(0, c.position.y, 0);
+    c.position.copy(d).multiplyScalar(55 + rand() * 70);
     cloudBand.add(c);
   }
   for (const [x, y, z, r, a, bCol, extra] of defs) {
@@ -1295,7 +1304,7 @@ function burstFries() {
 
 // ink outlines on everything except the ground, petals and the tulip field
 scene.children.slice().forEach((child) => {
-  if (child === planet || child.isInstancedMesh || child === skyRing) return;
+  if (child === planet || child.isInstancedMesh || child === skyRing || child === skyCam) return;
   addOutlines(child, child === cloudRig ? 0.06 : 0.045);
 });
 addOutlines(skyRing, 0.45);
@@ -1310,10 +1319,10 @@ addOutlines(skyRing, 0.45);
 const camRig = new THREE.Object3D();
 scene.add(camRig);
 camRig.add(camera);
-const CAM_FINAL = new THREE.Vector3(0, R + 4.4, 7.6);
+const CAM_FINAL = new THREE.Vector3(0, R + 5.4, 9.4); // far enough back to see the planet curve away and plenty of sky
 const CAM_START = new THREE.Vector3(0, R + 16, 22);
 camera.position.copy(reduceMotion ? CAM_FINAL : CAM_START);
-camera.rotation.x = -0.34;
+camera.rotation.x = -0.32;
 
 const sun = new THREE.DirectionalLight(0xfff1d6, 2.2);
 sun.position.set(7, R + 14, 9);
@@ -1369,7 +1378,7 @@ const starGeo = new THREE.BufferGeometry();
 {
   const pts = [];
   for (let i = 0; i < 500; i++) {
-    const az = rand() * Math.PI * 2, el = -0.4 + Math.pow(rand(), 0.7) * 1.9;
+    const az = rand() * Math.PI * 2, el = Math.asin(rand() * 2 - 1);
     pts.push(Math.sin(az) * Math.cos(el) * 190, Math.sin(el) * 190, -Math.cos(az) * Math.cos(el) * 190);
   }
   starGeo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
@@ -1381,7 +1390,7 @@ const orbDisc = new THREE.Mesh(new THREE.CircleGeometry(7, 32), new THREE.MeshBa
 const orbGlow = new THREE.Mesh(new THREE.CircleGeometry(14, 32), new THREE.MeshBasicMaterial({ color: 0xffd28a, transparent: true, opacity: 0.25, depthWrite: false }));
 orbGlow.position.z = -0.5;
 orb.add(orbGlow, orbDisc);
-skyRing.add(orb);
+skyCam.add(orb);
 
 let isNight = false;
 function updateSky() {
@@ -2014,8 +2023,11 @@ function resize() {
   const w = window.innerWidth, h = window.innerHeight;
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
-  // pull the camera back a little on tall phone screens
-  CAM_FINAL.set(0, R + (w < h ? 5.6 : 4.4), w < h ? 10 : 7.6);
+  // far enough back to see the planet curve away under a big sky; on tall phone screens a bit
+  // further back and tilted down more, so the fry sits above the info card
+  const tall = w < h;
+  CAM_FINAL.set(0, R + (tall ? 6.8 : 5.4), tall ? 11.5 : 9.4);
+  camera.rotation.x = tall ? -0.44 : -0.32;
   camera.updateProjectionMatrix();
 }
 window.addEventListener('resize', resize);
@@ -2042,7 +2054,7 @@ const _camM = new THREE.Matrix4();
 camRig.quaternion.copy(pivot.quaternion);
 const norenPanels = snackStand.userData.noren;
 
-const _skyQ = new THREE.Quaternion();
+const _skyQ = new THREE.Quaternion(), _cq = new THREE.Quaternion(), _cu = new THREE.Vector3();
 let camYaw = 0;
 const _camGoal = new THREE.Quaternion(), _camYawQ = new THREE.Quaternion();
 // camRig lags the pivot a little; compensate so the sky doesn't wobble while turning
@@ -2076,7 +2088,12 @@ function frame() {
   _camGoal.copy(pivot.quaternion).multiply(_camYawQ.setFromAxisAngle(UP, camYaw));
   camRig.quaternion.slerp(_camGoal, 1 - Math.pow(0.002, dt));
   camera.getWorldPosition(skyRing.position);
-  skyRing.quaternion.copy(camRig.quaternion).multiply(_skyQ.setFromAxisAngle(UP, skyYaw + headingLag()));
+  skyCam.position.copy(skyRing.position);
+  skyCam.quaternion.copy(camRig.quaternion).multiply(_skyQ.setFromAxisAngle(UP, skyYaw + headingLag()));
+  // clouds turn to face you and stay upright for your point of view
+  camera.getWorldQuaternion(_cq);
+  _cu.set(0, 1, 0).applyQuaternion(_cq);
+  for (const c of cloudBand.children) { c.up.copy(_cu); c.lookAt(skyRing.position); }
   updateSpot();
 
   // gravity, landing, walking off edges
