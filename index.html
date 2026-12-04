@@ -74,6 +74,40 @@
   .card .where { font-size: .9rem; color: var(--delft-soft); margin: 0 0 6px; }
 
 
+
+  /* quests */
+  .quests-btn {
+    display: none; font: inherit; font-weight: 700; font-size: .9rem; color: var(--delft); cursor: pointer; white-space: nowrap;
+    background: var(--sauce); border: 2px solid var(--delft); border-radius: 999px; padding: 3px 12px;
+  }
+  .world-ready:not(.plain) .quests-btn { display: inline-block; }
+  .left { position: relative; }
+  .quest-log {
+    display: none; position: absolute; left: 0; top: calc(100% + 10px); width: min(320px, calc(100vw - 24px));
+    background: var(--porcelain); border: 2px solid var(--delft); border-radius: 16px; box-shadow: 0 5px 0 var(--delft);
+    padding: 12px 16px; font-size: .95rem;
+  }
+  .world-ready:not(.plain) .quest-log.open { display: block; }
+  .quest-log ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .quest-log li { display: grid; padding-left: 26px; position: relative; }
+  .quest-log li::before { content: ""; position: absolute; left: 0; top: 3px; width: 16px; height: 16px; border: 2px solid var(--delft); border-radius: 5px; background: var(--porcelain); }
+  .quest-log li.done::before { background: var(--sauce); }
+  .quest-log li.done b { text-decoration: line-through; }
+  .quest-log li.ready span { font-weight: 700; }
+  .quest-log li span { color: var(--delft-soft); }
+  .quest-log p { margin: 0; color: var(--delft-soft); }
+
+  /* the conversation as a comic speech bubble above the fry */
+  .world-ready:not(.plain) #talk.as-bubble {
+    position: fixed; left: var(--bx); top: var(--by); bottom: auto; width: 340px;
+    transform: translate(-50%, calc(-100% - 22px)); border-width: 3px; box-shadow: 0 6px 0 rgba(31, 60, 136, .18);
+  }
+  #talk.as-bubble::after {
+    content: ""; position: absolute; left: 50%; bottom: -13px; width: 22px; height: 22px; margin-left: -11px;
+    background: var(--porcelain); border-right: 3px solid var(--delft); border-bottom: 3px solid var(--delft);
+    transform: rotate(45deg);
+  }
+
   /* conversations with the locals */
   .talk #talk-name { font-weight: 900; font-size: 1.2rem; color: var(--delft); display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
   .talk #talk-name::before { content: ""; width: 16px; height: 16px; border-radius: 50%; background: var(--dot, #FFF6DC); border: 2px solid var(--delft); }
@@ -127,14 +161,47 @@
     transition: opacity .35s ease, transform .35s ease;
   }
   .world-ready:not(.plain) #hint {
-    display: block; position: fixed; left: 50%; bottom: clamp(12px, 3vw, 28px); transform: translateX(-50%);
-    z-index: 1; margin: 0; padding: 8px 16px; border-radius: 999px;
-    background: rgba(31, 60, 136, .85); color: var(--porcelain); font-size: .95rem; white-space: nowrap;
-    transition: opacity .6s ease;
+    display: flex; align-items: center; gap: 6px 18px; flex-wrap: wrap; justify-content: center;
+    position: fixed; left: 50%; top: 84px; transform: translateX(-50%);
+    z-index: 3; margin: 0; padding: 10px 44px 10px 20px; border-radius: 18px;
+    width: max-content; max-width: calc(100vw - 24px);
+    background: var(--sauce); color: var(--delft); font-weight: 700; font-size: 1rem;
+    border: 2px solid var(--delft); box-shadow: 0 5px 0 var(--delft);
+    animation: hint-in .6s cubic-bezier(.3, 1.5, .5, 1) .9s both;
+    transition: opacity .4s ease, transform .4s ease;
   }
-  #hint.gone { opacity: 0; }
-  .touch-hint { display: none; }
-  @media (pointer: coarse) { .key-hint { display: none; } .touch-hint { display: inline; } }
+  #hint .key-hint, #hint .touch-hint { display: contents; }
+  #hint .ctl { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+  #hint kbd {
+    font: inherit; font-weight: 900; font-size: .85rem; min-width: 26px; text-align: center;
+    padding: 1px 6px; border-radius: 6px; background: var(--porcelain); border: 2px solid var(--delft); box-shadow: 0 2px 0 var(--delft);
+  }
+  #hint-close {
+    position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
+    width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--delft);
+    background: var(--porcelain); color: var(--delft); font: inherit; font-weight: 900; cursor: pointer; line-height: 1;
+  }
+  #hint.gone { opacity: 0; pointer-events: none; transform: translateX(-50%) translateY(-10px); }
+  @keyframes hint-in { from { opacity: 0; transform: translateX(-50%) translateY(-14px) scale(.96); } }
+
+  .left { display: flex; align-items: center; gap: 12px; }
+  .gold {
+    display: none; align-items: center; gap: 6px; font-weight: 700; font-size: .9rem;
+    background: rgba(246, 247, 251, .9); border: 2px solid var(--delft); border-radius: 999px; padding: 3px 12px 3px 8px;
+  }
+  .gold svg { width: 10px; height: 20px; }
+  .world-ready:not(.plain) .gold { display: inline-flex; }
+  #toast {
+    display: none; position: fixed; left: 50%; bottom: clamp(16px, 4vw, 32px); transform: translate(-50%, 0) scale(.9);
+    z-index: 4; padding: 14px 22px; border-radius: 18px; max-width: min(420px, calc(100vw - 32px)); text-align: center;
+    background: var(--porcelain); color: var(--delft); border: 3px solid var(--delft); box-shadow: 0 6px 0 var(--delft);
+    font-size: 1.05rem; opacity: 0; transition: opacity .3s ease, transform .3s cubic-bezier(.3, 1.5, .5, 1); pointer-events: none;
+  }
+  .world-ready:not(.plain) #toast { display: block; }
+  #toast.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  #toast b { display: block; font-weight: 900; font-size: 1.2rem; }
+  #hint .touch-hint { display: none; }
+  @media (pointer: coarse) { #hint .key-hint { display: none; } #hint .touch-hint { display: contents; } }
 
   .short { display: none; }
   @media (max-width: 720px) {
@@ -144,13 +211,15 @@
     nav { flex-wrap: nowrap; overflow-x: auto; gap: 4px; justify-content: flex-start; }
     nav button { font-size: .82rem; padding: 4px 10px; white-space: nowrap; }
     .long { display: none; } .short { display: inline; }
-    .world-ready:not(.plain) #hint { bottom: auto; top: 64px; font-size: .85rem; }
+    .world-ready:not(.plain) #hint { top: 62px; font-size: .85rem; padding: 8px 40px 8px 14px; }
+    .gold-label, .q-label { display: none; }
+    .quests-btn::before { content: "! "; font-weight: 900; }
+    #toast { bottom: auto; top: 150px; }
+    .left { gap: 6px; }
     .card { padding: 22px 22px 20px; }
     .card h2 { font-size: 1.3rem; }
   }
-  @media (min-width: 721px) {
-    .world-ready:not(.plain) #hint { left: auto; right: clamp(12px, 3vw, 28px); transform: none; }
-  }
+
   @media (prefers-reduced-motion: reduce) {
     .card, #hint { transition: none !important; }
   }
@@ -160,12 +229,16 @@
 <canvas id="world" aria-hidden="true"></canvas>
 
 <div class="bar">
-  <a class="brand" href="./"><img src="logo.svg" alt=""><span>PatatSaus Games</span></a>
+  <div class="left"><a class="brand" href="./"><img src="logo.svg" alt=""><span>PatatSaus Games</span></a>
+    <span class="gold" title="Golden fries found"><svg viewBox="0 0 12 24" aria-hidden="true"><rect x="3" y="1" width="6" height="22" rx="1.5" fill="#FFC93C" stroke="#1b1d2e" stroke-width="1.6" transform="rotate(12 6 12)"/></svg><b id="gold-count">0/7</b><span class="gold-label">golden fries</span></span>
+    <button type="button" class="quests-btn" id="quests-btn" aria-expanded="false" aria-controls="quest-log"><span class="q-label">Quests </span><b>0/4</b></button>
+    <div class="quest-log" id="quest-log"></div></div>
   <nav aria-label="Places in the world">
     <button type="button" data-go="welcome">Welcome</button>
     <button type="button" data-go="studio">Studio</button>
     <button type="button" data-go="game"><span class="long">First game</span><span class="short">Game</span></button>
     <button type="button" data-go="contact">Contact</button>
+    <button type="button" id="help" aria-label="Show or hide the controls">?</button>
     <button type="button" class="toggle" id="toggle"><span class="long">Read as text</span><span class="short">Text</span></button>
   </nav>
 </div>
@@ -218,6 +291,7 @@
     <div class="npc" data-npc="Mayo" data-sauce="#FFF6DC" data-band="#1F3C88">
       <h3>Mayo</h3>
       <p>Hoi! Welcome to PatatSaus Games. Everything you see here is made by one person: Jimmy.</p>
+      <p>Some of the locals could use a hand. Look for the fries with a <b>!</b> above their heads.</p>
       <p>Jimmy is a software engineer from the Netherlands with about ten years of experience. Making games is what he does after hours.</p>
       <p>Want to know more about him? Have a look at <a href="https://jimmynguyen.nl" target="_blank" rel="noopener">jimmynguyen.nl</a>.</p>
     </div>
@@ -244,7 +318,12 @@
   </section>
 </main>
 
-<p id="hint"><span class="key-hint">Walk with WASD or the arrow keys, or click where you want to go</span><span class="touch-hint">Tap where you want to go</span></p>
+<div id="hint" role="note" aria-label="Controls">
+  <span class="key-hint"><span class="ctl"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows to walk</span><span class="ctl">Click anywhere to go there</span><span class="ctl"><kbd>Space</kbd> jump</span><span class="ctl"><kbd>E</kbd> keep talking</span></span>
+  <span class="touch-hint"><span class="ctl">Tap to walk</span><span class="ctl">Tap your fry to jump</span><span class="ctl">Tap trees, the pond and the stand</span></span>
+  <button type="button" id="hint-close" aria-label="Hide the controls">×</button>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
 
 <footer>
   © 2026 PatatSaus Games. Made in the Netherlands. KvK 85014915.

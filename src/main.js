@@ -152,14 +152,7 @@ const landmarks = [];   // walk-to spots with an info card
 const obstacles = [];   // { dir, rad }
 const clickables = [];
 
-const pathStops = [
-  [sph(90, 0), sph(70, 180)], [sph(70, 180), sph(22, 160)],
-  [sph(90, 0), sph(16, 255)], [sph(90, 0), sph(26, 78)],
-];
-const pathSamples = [];
-for (const [a, b] of pathStops) {
-  for (let i = 0; i <= 40; i++) pathSamples.push(a.clone().lerp(b, i / 40).normalize());
-}
+const pathSamples = []; // filled once the walkable paths are known
 
 const planetGeo = new THREE.IcosahedronGeometry(R, 9);
 {
@@ -172,10 +165,8 @@ const planetGeo = new THREE.IcosahedronGeometry(R, 9);
     cen.set(0, 0, 0);
     for (let k = 0; k < 3; k++) cen.add(v.fromBufferAttribute(pos, i + k));
     cen.normalize();
-    let onPath = false;
-    for (const p of pathSamples) { if (cen.angleTo(p) < 0.055) { onPath = true; break; } }
     const r = rand();
-    col.setHex(onPath ? C.path : r < 0.5 ? C.grass : r < 0.85 ? C.grass2 : C.grass3);
+    col.setHex(r < 0.5 ? C.grass : r < 0.85 ? C.grass2 : C.grass3);
     for (let k = 0; k < 3; k++) col.toArray(colors, (i + k) * 3);
   }
   planetGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
@@ -479,20 +470,31 @@ function lantern() {
 
 const sakuraSpots = [[52, 140, 1], [38, 212, 1.1], [32, 118, 0.9], [-35, 30, 1.2], [58, 300, 1], [-55, 180, 1.1]];
 const sakuraDirs = [];
+const trees = [];
 for (const [lat, lon, s] of sakuraSpots) {
   const dir = sph(lat, lon);
-  const t = sakuraTree(s);
+  const inner = sakuraTree(s);
+  const t = new THREE.Group();
+  t.add(inner);
   orient(t, dir, { yaw: rand() * 6 });
   scene.add(t);
   addObstacle(dir.clone().multiplyScalar(R), 0.45);
+  trees.push({ inner, shake: 0, sakura: sakuraDirs.length });
+  t.traverse((o) => { o.userData.tree = trees.length - 1; });
+  clickables.push(t);
   sakuraDirs.push({ dir, s });
 }
 for (const [lat, lon, s] of [[48, 55, 1], [34, 305, 1.1], [-25, 140, 1], [-50, 250, 1.2], [6, 15, 0.9], [-5, 110, 1], [60, 222, 0.9]]) {
   const dir = sph(lat, lon);
-  const t = pineTree(s);
+  const inner = pineTree(s);
+  const t = new THREE.Group();
+  t.add(inner);
   orient(t, dir, { yaw: rand() * 6 });
   scene.add(t);
   addObstacle(dir.clone().multiplyScalar(R), 0.4);
+  trees.push({ inner, shake: 0, sakura: -1 });
+  t.traverse((o) => { o.userData.tree = trees.length - 1; });
+  clickables.push(t);
 }
 for (const [lat, lon] of [[64, 168], [64, 192], [30, 70]]) {
   const l = lantern();
@@ -500,17 +502,9 @@ for (const [lat, lon] of [[64, 168], [64, 192], [30, 70]]) {
   scene.add(l);
   addObstacle(sph(lat, lon).multiplyScalar(R), 0.3);
 }
-// scattered bushes, kept away from paths and landmarks
-for (let i = 0; i < 60; i++) {
-  const dir = new THREE.Vector3(rand() * 2 - 1, rand() * 2 - 1, rand() * 2 - 1).normalize();
-  if (pathSamples.some((p) => p.angleTo(dir) < 0.12)) continue;
-  if (obstacles.some((o) => o.dir.angleTo(dir) < o.rad + 0.12)) continue;
-  const b = bush();
-  orient(b, dir, { yaw: rand() * 6 });
-  scene.add(b);
-}
 
-// Pond with lily pads
+// Pond with lily pads and koi
+const koi = [];
 {
   const dir = sph(44, 12);
   const g = new THREE.Group();
@@ -529,9 +523,173 @@ for (let i = 0; i < 60; i++) {
     pad.userData.noOutline = true;
     g.add(pad);
   }
+  for (let i = 0; i < 3; i++) {
+    const fish = new THREE.Group();
+    const body = mesh(new THREE.IcosahedronGeometry(0.16, 1), i === 1 ? C.white : 0xf08a24);
+    body.scale.set(0.7, 0.45, 1.4);
+    fish.add(body);
+    const spot = mesh(new THREE.IcosahedronGeometry(0.08, 0), i === 1 ? 0xf08a24 : C.white);
+    spot.position.set(0, 0.05, 0.05);
+    spot.userData.noOutline = true;
+    fish.add(spot);
+    const tail = mesh(new THREE.ConeGeometry(0.1, 0.18, 4), i === 1 ? C.white : 0xf08a24);
+    tail.rotation.x = -Math.PI / 2;
+    tail.position.z = -0.27;
+    fish.add(tail);
+    g.add(fish);
+    koi.push({ fish, a: (i / 3) * Math.PI * 2, r: 0.55 + i * 0.25, speed: 0.5 + i * 0.15, jump: 0 });
+  }
+  g.traverse((o) => { o.userData.pond = true; });
+  clickables.push(g);
   orient(g, dir);
   scene.add(g);
   addObstacle(dir.clone().multiplyScalar(R), 1.7);
+}
+
+/* ---------- navigation: a net of points over the planet, routes found with A* ---------- */
+const NAV_MARGIN = 0.075;
+function isFree(dir, margin = NAV_MARGIN) {
+  for (const o of obstacles) if (dir.angleTo(o.dir) < o.rad + margin) return false;
+  return true;
+}
+const _sl = new THREE.Vector3();
+function slerpDir(a, b, t, out) {
+  const ang = a.angleTo(b);
+  if (ang < 1e-5) return out.copy(a);
+  const s1 = Math.sin((1 - t) * ang) / Math.sin(ang), s2 = Math.sin(t * ang) / Math.sin(ang);
+  return out.copy(a).multiplyScalar(s1).addScaledVector(b, s2);
+}
+function clearLine(a, b, margin = NAV_MARGIN) {
+  const steps = Math.max(2, Math.ceil(a.angleTo(b) / 0.025));
+  for (let i = 1; i < steps; i++) if (!isFree(slerpDir(a, b, i / steps, _sl), margin)) return false;
+  return true;
+}
+const navNodes = [];
+const navEdges = [];
+{
+  const N = 900, golden = Math.PI * (3 - Math.sqrt(5));
+  for (let i = 0; i < N; i++) {
+    const y = 1 - (2 * (i + 0.5)) / N, r = Math.sqrt(1 - y * y), phi = i * golden;
+    const d = new THREE.Vector3(Math.cos(phi) * r, y, Math.sin(phi) * r);
+    if (isFree(d)) navNodes.push(d);
+  }
+  for (let i = 0; i < navNodes.length; i++) navEdges.push([]);
+  for (let i = 0; i < navNodes.length; i++) {
+    for (let j = i + 1; j < navNodes.length; j++) {
+      const a = navNodes[i].angleTo(navNodes[j]);
+      if (a < 0.19 && clearLine(navNodes[i], navNodes[j])) {
+        navEdges[i].push([j, a]);
+        navEdges[j].push([i, a]);
+      }
+    }
+  }
+}
+function nearestNode(dir, needClear = true) {
+  let best = -1, bestA = Infinity;
+  for (let i = 0; i < navNodes.length; i++) {
+    const a = dir.angleTo(navNodes[i]);
+    if (a < bestA && (!needClear || a < 0.4) && (!needClear || clearLine(dir, navNodes[i], 0.02))) { best = i; bestA = a; }
+  }
+  if (best < 0 && needClear) return nearestNode(dir, false);
+  return best;
+}
+function aStar(s, g) {
+  const n = navNodes.length;
+  const gScore = new Float32Array(n).fill(Infinity), came = new Int32Array(n).fill(-1), closed = new Uint8Array(n);
+  gScore[s] = 0;
+  const open = [[navNodes[s].angleTo(navNodes[g]), s]];
+  while (open.length) {
+    let bi = 0;
+    for (let i = 1; i < open.length; i++) if (open[i][0] < open[bi][0]) bi = i;
+    const [, cur] = open.splice(bi, 1)[0];
+    if (cur === g) break;
+    if (closed[cur]) continue;
+    closed[cur] = 1;
+    for (const [nb, w] of navEdges[cur]) {
+      const t = gScore[cur] + w;
+      if (t < gScore[nb]) {
+        gScore[nb] = t;
+        came[nb] = cur;
+        open.push([t + navNodes[nb].angleTo(navNodes[g]), nb]);
+      }
+    }
+  }
+  if (s !== g && came[g] < 0) return null;
+  const out = [];
+  for (let c = g; c !== -1; c = came[c]) out.unshift(navNodes[c].clone());
+  return out;
+}
+// Route from a to b as a list of directions; the last entry is b itself.
+function findRoute(a, b) {
+  if (clearLine(a, b, 0.04)) return [b.clone()];
+  const s = nearestNode(a), g = nearestNode(b, false);
+  const mid = s >= 0 && g >= 0 ? aStar(s, g) : null;
+  if (!mid) return [b.clone()];
+  const pts = [a.clone(), ...mid, b.clone()];
+  // string pulling: skip points we can see past
+  const out = [];
+  let i = 0;
+  while (i < pts.length - 1) {
+    let j = pts.length - 1;
+    while (j > i + 1 && !clearLine(pts[i], pts[j], j === pts.length - 1 ? 0.04 : NAV_MARGIN)) j--;
+    out.push(pts[j]);
+    i = j;
+  }
+  return out;
+}
+
+/* ---------- paths you can see, following the same routes ---------- */
+{
+  const start = sph(88, 0);
+  const routes = ['welcome', 'studio', 'game', 'contact'].map((k) => {
+    const l = landmarks.find((x) => x.key === k);
+    const r = findRoute(start, l.dir);
+    return [start, ...r];
+  });
+  const edgeMat = M({ color: 0xb8a57a, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+  const sandMat = M({ color: C.path, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  for (const route of routes) {
+    // densify along great circles, stopping short of the building at the end
+    const pts = [];
+    for (let i = 0; i < route.length - 1; i++) {
+      const a = route[i], b = route[i + 1];
+      const steps = Math.max(1, Math.ceil(a.angleTo(b) / 0.02));
+      for (let k = 0; k < steps; k++) pts.push(slerpDir(a, b, k / steps, new THREE.Vector3()));
+    }
+    pts.push(route[route.length - 1].clone());
+    while (pts.length > 2 && !isFree(pts[pts.length - 1], 0.02)) pts.pop();
+    pts.forEach((p) => pathSamples.push(p));
+    for (const [w, lift, m] of [[0.95, 0.03, edgeMat], [0.7, 0.045, sandMat]]) {
+      const pos = [], idx = [];
+      for (let i = 0; i < pts.length; i++) {
+        const p = pts[i];
+        const t = pts[Math.min(i + 1, pts.length - 1)].clone().sub(pts[Math.max(i - 1, 0)]);
+        const side = new THREE.Vector3().crossVectors(p, t).normalize().multiplyScalar(w / 2);
+        const c = p.clone().multiplyScalar(R + lift);
+        pos.push(...c.clone().add(side).toArray(), ...c.clone().sub(side).toArray());
+        if (i > 0) { const k = i * 2; idx.push(k - 2, k - 1, k, k - 1, k + 1, k); }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      const ribbon = new THREE.Mesh(geo, m);
+      ribbon.receiveShadow = true;
+      ribbon.userData.noOutline = true;
+      ribbon.raycast = () => {};
+      scene.add(ribbon);
+    }
+  }
+}
+
+// scattered bushes, kept away from paths and landmarks
+for (let i = 0; i < 60; i++) {
+  const dir = new THREE.Vector3(rand() * 2 - 1, rand() * 2 - 1, rand() * 2 - 1).normalize();
+  if (pathSamples.some((p) => p.angleTo(dir) < 0.12)) continue;
+  if (obstacles.some((o) => o.dir.angleTo(dir) < o.rad + 0.12)) continue;
+  const b = bush();
+  orient(b, dir, { yaw: rand() * 6 });
+  scene.add(b);
 }
 
 // Tulip field in Dutch stripes
@@ -584,12 +742,7 @@ function makeCloud(size = 1) {
 }
 const cloudRig = new THREE.Group();
 scene.add(cloudRig);
-for (let i = 0; i < 12; i++) {
-  const g = makeCloud(0.7 + rand() * 0.5);
-  const dir = new THREE.Vector3(rand() * 2 - 1, rand() * 2 - 1, rand() * 2 - 1).normalize();
-  orient(g, dir, { lift: 10.5 + rand() * 2.5, yaw: rand() * 6 });
-  cloudRig.add(g);
-}
+// (near-planet clouds removed: seen from below they could look upright. All clouds now live in the sky band.)
 
 /* ---------- far-away planets: room to grow ---------- */
 const farPlanets = [];
@@ -608,10 +761,10 @@ let skyYaw = 0;
     const [a, b] = palette[i % palette.length];
     return [Math.sin(az) * Math.cos(el) * dist, Math.sin(el) * dist, -Math.cos(az) * Math.cos(el) * dist, 2.6 + rand() * 3, a, b, extra];
   });
-  for (let i = 0; i < 16; i++) {
-    const az = (i / 16) * Math.PI * 2 + (rand() - 0.5) * 0.3;
-    const el = -0.34 + rand() * 0.36;
-    const dist = 70 + rand() * 55;
+  for (let i = 0; i < 24; i++) {
+    const az = (i / 24) * Math.PI * 2 + (rand() - 0.5) * 0.25;
+    const el = -0.34 + rand() * 0.4;
+    const dist = 55 + rand() * 70;
     const c = makeCloud(3.2 + rand() * 3.5);
     c.position.set(Math.sin(az) * Math.cos(el) * dist, Math.sin(el) * dist, -Math.cos(az) * Math.cos(el) * dist);
     c.lookAt(0, c.position.y, 0);
@@ -669,7 +822,7 @@ function makeFry({ band = C.delft, sauce = C.cream, sauce2 = null } = {}) {
   const cone = mesh(new THREE.CylinderGeometry(0.4, 0.2, 0.72, 10), C.porcelain);
   cone.position.y = 0.42;
   body.add(cone);
-  const bandMesh = mesh(new THREE.CylinderGeometry(0.405, 0.37, 0.12, 10), band);
+  const bandMesh = mesh(new THREE.CylinderGeometry(0.435, 0.41, 0.12, 10), band);
   bandMesh.position.y = 0.72;
   bandMesh.userData.noOutline = true;
   body.add(bandMesh);
@@ -711,6 +864,8 @@ buddy.add(buddyBody);
 const pivot = new THREE.Object3D();
 scene.add(pivot);
 buddy.position.set(0, R, 0);
+buddy.traverse((o) => { o.userData.self = true; });
+clickables.push(buddy);
 pivot.add(buddy);
 
 
@@ -718,14 +873,24 @@ pivot.add(buddy);
 // Their names, sauces and lines are read from index.html, so they can be edited without a rebuild.
 const npcs = [];
 const npcHomes = [sph(58, 120), sph(40, 232), sph(30, 40), sph(5, 175), sph(-8, 318), sph(-30, 95)];
-const bubbleTex = canvasTex(128, 96, (ctx) => {
-  ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#1b1d2e'; ctx.lineWidth = 7;
-  ctx.beginPath(); ctx.roundRect(8, 8, 112, 60, 26); ctx.moveTo(48, 66); ctx.lineTo(40, 90); ctx.lineTo(66, 66);
-  ctx.fill(); ctx.stroke();
-  ctx.fillStyle = '#ffffff'; ctx.fillRect(44, 60, 20, 10);
-  ctx.fillStyle = '#1b1d2e';
-  for (const x of [42, 64, 86]) { ctx.beginPath(); ctx.arc(x, 38, 7, 0, Math.PI * 2); ctx.fill(); }
-});
+function bubbleTexture(kind) {
+  return canvasTex(128, 96, (ctx) => {
+    const fill = kind === 'dots' ? '#ffffff' : '#f2d06b';
+    ctx.fillStyle = fill; ctx.strokeStyle = '#1b1d2e'; ctx.lineWidth = 7;
+    ctx.beginPath(); ctx.roundRect(8, 8, 112, 60, 26); ctx.moveTo(48, 66); ctx.lineTo(40, 90); ctx.lineTo(66, 66);
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = fill; ctx.fillRect(44, 60, 20, 10);
+    ctx.fillStyle = '#1b1d2e';
+    if (kind === 'dots') {
+      for (const x of [42, 64, 86]) { ctx.beginPath(); ctx.arc(x, 38, 7, 0, Math.PI * 2); ctx.fill(); }
+    } else {
+      ctx.font = '900 50px "Zen Maru Gothic", sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(kind === 'quest' ? '!' : '?', 64, 40);
+    }
+  });
+}
+const bubbleTex = { dots: bubbleTexture('dots'), quest: bubbleTexture('quest'), ready: bubbleTexture('ready') };
 document.querySelectorAll('[data-npc]').forEach((el, i) => {
   const lines = [...el.querySelectorAll('p')].map((p) => p.innerHTML.trim()).filter(Boolean);
   if (!lines.length) return;
@@ -737,7 +902,7 @@ document.querySelectorAll('[data-npc]').forEach((el, i) => {
   holder.position.set(0, R, 0);
   holder.scale.setScalar(0.9);
   npcPivot.add(holder);
-  const bubble = new THREE.Sprite(new THREE.SpriteMaterial({ map: bubbleTex, transparent: true, depthWrite: false }));
+  const bubble = new THREE.Sprite(new THREE.SpriteMaterial({ map: bubbleTex.dots, transparent: true, depthWrite: false }));
   bubble.scale.set(0.62, 0.46, 1);
   bubble.position.set(0.25, R + 1.75, 0);
   bubble.visible = false;
@@ -756,6 +921,97 @@ const shadowBlob = new THREE.Mesh(new THREE.CircleGeometry(0.42, 16), new THREE.
 shadowBlob.rotation.x = -Math.PI / 2;
 shadowBlob.position.set(0, R + 0.03, 0);
 pivot.add(shadowBlob);
+
+// golden fries hidden around the planet
+const GOLD_KEY = 'patatsaus-golden-fries';
+let goldFound = [];
+try { goldFound = JSON.parse(localStorage.getItem(GOLD_KEY) || '[]'); } catch (e) { goldFound = []; }
+const goldFries = [];
+{
+  const goldMat = M({ color: 0xffc93c, emissive: 0xffa000, emissiveIntensity: 0.35 });
+  const grng = rng(7);
+  let tries = 0;
+  while (goldFries.length < 7 && tries++ < 500) {
+    const dir = new THREE.Vector3(grng() * 2 - 1, grng() * 2 - 1, grng() * 2 - 1).normalize();
+    if (dir.y > 0.85) continue; // not right at the start
+    if (obstacles.some((o) => o.dir.angleTo(dir) < o.rad + 0.12)) continue;
+    if (goldFries.some((g) => g.dir.angleTo(dir) < 0.5)) continue;
+    const holder = new THREE.Group();
+    const spin = new THREE.Group();
+    const fry = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.75, 0.16), goldMat);
+    fry.castShadow = true;
+    fry.rotation.z = 0.25;
+    spin.add(fry);
+    spin.position.y = 0.75;
+    holder.add(spin);
+    orient(holder, dir);
+    scene.add(holder);
+    const id = goldFries.length;
+    const found = goldFound.includes(id);
+    holder.visible = !found;
+    goldFries.push({ id, dir, holder, spin, found, pop: 0 });
+  }
+}
+
+// Saté's lost sauce bottle, hiding near the windmill
+const bottle = new THREE.Group();
+{
+  const body = mesh(new THREE.CylinderGeometry(0.17, 0.19, 0.42, 10), 0x9a5b2e);
+  body.position.y = 0.21;
+  const neck = mesh(new THREE.CylinderGeometry(0.07, 0.12, 0.16, 8), 0x9a5b2e);
+  neck.position.y = 0.5;
+  const cap = mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.08, 8), C.red);
+  cap.position.y = 0.62;
+  const label = mesh(new THREE.CylinderGeometry(0.195, 0.195, 0.16, 10), C.cream);
+  label.position.y = 0.22;
+  label.userData.noOutline = true;
+  bottle.add(body, neck, cap, label);
+  const mill = landmarks.find((l) => l.key === 'studio').dir;
+  // the first free spot a little behind the windmill
+  let spot = null;
+  for (const d of navNodes) {
+    const a = d.angleTo(mill);
+    if (a > 0.24 && a < 0.4 && d.y < mill.y && isFree(d, 0.12) && !pathSamples.some((p) => p.angleTo(d) < 0.08)) { spot = d; break; }
+  }
+  bottle.userData.dir = (spot || sph(4, 262)).clone();
+  orient(bottle, bottle.userData.dir, { yaw: 0.6 });
+  bottle.visible = false;
+  scene.add(bottle);
+}
+
+// a shower of fries from the snack stand
+const fryBurst = [];
+{
+  const burstGeo = new THREE.BoxGeometry(0.07, 0.38, 0.07);
+  for (let i = 0; i < 16; i++) {
+    const f = new THREE.Mesh(burstGeo, mat(C.sauce));
+    f.visible = false;
+    f.userData.noOutline = true;
+    snackStand.add(f);
+    fryBurst.push({ f, v: new THREE.Vector3(), life: 0, spin: new THREE.Vector3() });
+  }
+}
+function burstAround(n) {
+  // reuse the fry shower, but around the fry you're talking to
+  const local = n.pivot.localToWorld(new THREE.Vector3(0, R + 1.2, 0));
+  snackStand.worldToLocal(local);
+  for (const b of fryBurst) {
+    b.f.visible = true;
+    b.f.position.copy(local).add(new THREE.Vector3((rand() - 0.5) * 0.4, 0, (rand() - 0.5) * 0.4));
+    b.v.set((rand() - 0.5) * 3, 2.5 + rand() * 2, (rand() - 0.5) * 3);
+    b.spin.set(rand() * 8, rand() * 8, rand() * 8);
+    b.life = 1.4;
+  }
+}
+function burstFries() {
+  for (const b of fryBurst) {
+    b.f.visible = true;
+    b.f.position.set((rand() - 0.5) * 0.6, 3.1, 0.3);
+    b.v.set((rand() - 0.5) * 3, 3 + rand() * 2.5, 0.6 + rand() * 1.8);
+    b.spin.set(rand() * 8, rand() * 8, rand() * 8);
+    b.life = 1.6;
+  }
+}
 
 // ink outlines on everything except the ground, petals and the tulip field
 scene.children.slice().forEach((child) => {
@@ -786,8 +1042,8 @@ sun.shadow.mapSize.set(2048, 2048);
 sun.shadow.camera.left = -13; sun.shadow.camera.right = 13;
 sun.shadow.camera.top = 13; sun.shadow.camera.bottom = -13;
 sun.shadow.camera.near = 1; sun.shadow.camera.far = 60;
-sun.shadow.bias = -0.0008;
-sun.shadow.normalBias = 0.03;
+sun.shadow.bias = -0.002;
+sun.shadow.normalBias = 0.07;
 const sunTarget = new THREE.Object3D();
 sunTarget.position.set(0, R, 0);
 camRig.add(sun, sunTarget);
@@ -913,7 +1169,7 @@ function updatePetals(dt, time) {
   for (let i = 0; i < PETALS; i++) {
     const p = petalState[i];
     p.h -= p.speed * dt;
-    if (p.h < 0.02) { p.h = 2.2 * p.s; p.ox = (rand() - 0.5) * 2; p.oz = (rand() - 0.5) * 2; }
+    if (p.h < 0.02) { p.h = 2.2 * p.s; p.ox = (rand() - 0.5) * 2; p.oz = (rand() - 0.5) * 2; p.speed = 0.25 + rand() * 0.25; }
     const sway = Math.sin(time * 1.3 + p.phase) * 0.35;
     _p.position.copy(p.y).multiplyScalar(R + p.h)
       .addScaledVector(p.t1, (p.ox + sway) * p.s)
@@ -933,6 +1189,11 @@ window.addEventListener('keydown', (e) => {
   if (talking && (e.code === 'KeyE' || (['Enter', 'Space'].includes(e.code) && !(e.target.closest && e.target.closest('a, button'))))) {
     e.preventDefault();
     nextLine();
+    return;
+  }
+  if (e.code === 'Space' && !(e.target.closest && e.target.closest('a, button, input, textarea'))) {
+    e.preventDefault();
+    jump();
     return;
   }
   const k = keyMap[e.code];
@@ -959,7 +1220,13 @@ canvas.addEventListener('click', (e) => {
   const hits = raycaster.intersectObjects([planet, ...clickables], true);
   if (!hits.length) return;
   hideHint();
-  const key = hits[0].object.userData.landmark;
+  const ud = hits[0].object.userData;
+  if (ud.self) { jump(); return; }
+  if (ud.tree !== undefined) { shakeTree(ud.tree); return; }
+  if (ud.pond) { splashKoi(); return; }
+  const key = ud.landmark;
+  if (key === 'studio') { sailBoost = 9; if (questState.wind === 'active') { flags.wind = true; renderQuestLog(); } }
+  if (key === 'game') burstFries();
   if (key) { goTo(key); return; }
   const who = hits[0].object.userData.npc;
   if (who !== undefined) {
@@ -1012,16 +1279,29 @@ function move(dt) {
   if (keys.has('r')) turn -= 1;
   if (fwd || turn) target = null;
 
-  if (target && target.npc !== undefined) target.dir = npcUp(npcs[target.npc], target.dir || new THREE.Vector3());
+  if (target && target.npc !== undefined) {
+    target.dir = npcUp(npcs[target.npc], target.dir || new THREE.Vector3());
+    target.replan = (target.replan ?? 0) - dt;
+    if (target.replan <= 0) { target.route = findRoute(playerUp(), target.dir); target.replan = 1; }
+  }
+  if (target && !target.route) target.route = findRoute(playerUp(), target.dir);
   if (target) {
-    _v.copy(target.dir).applyQuaternion(_q.copy(pivot.quaternion).invert());
+    // follow the route: intermediate points are passed loosely, the last one is the real goal
+    while (target.route.length > 1) {
+      _v.copy(target.route[0]).applyQuaternion(_q.copy(pivot.quaternion).invert());
+      if (Math.acos(THREE.MathUtils.clamp(_v.y, -1, 1)) > 0.07) break;
+      target.route.shift();
+    }
+    const aim = target.route.length > 1 ? target.route[0] : target.dir;
+    const isLast = target.route.length <= 1;
+    _v.copy(aim).applyQuaternion(_q.copy(pivot.quaternion).invert());
     const ang = Math.acos(THREE.MathUtils.clamp(_v.y, -1, 1));
-    if (ang < target.stop) {
+    if (isLast && ang < target.stop) {
       target = null;
     } else {
       const err = Math.atan2(-_v.x, -_v.z);
       turn = THREE.MathUtils.clamp(err * 3, -1, 1);
-      fwd = Math.abs(err) < 0.5 ? Math.min(1, ang * R * 1.5 + 0.25) : 0.1;
+      fwd = Math.abs(err) < 0.5 ? (isLast ? Math.min(1, ang * R * 1.5 + 0.25) : 1) : 0.1;
     }
   }
   if (turn) {
@@ -1049,7 +1329,9 @@ function move(dt) {
     } else {
       pivot.quaternion.copy(_q);
       stuck += dt;
-      if (stuck > 1.2) target = null;
+      // blocked anyway (a fry in the way?): plan again, give up only after a while
+      if (target && stuck > 0.5 && !target.retried) { target.route = findRoute(playerUp(), target.dir); target.retried = true; stuck = 0; }
+      else if (stuck > 1.5) target = null;
     }
   }
 }
@@ -1067,12 +1349,21 @@ function turnToward(pv, dir, dt, speed) {
   return { err, ang: Math.acos(THREE.MathUtils.clamp(_tv.y, -1, 1)) };
 }
 const _nq = new THREE.Quaternion(), _nu = new THREE.Vector3(), _nn = new THREE.Vector3(), _pu = new THREE.Vector3();
+const _bw = new THREE.Vector3(), _camPos = new THREE.Vector3(), _camDir = new THREE.Vector3();
 function updateNpcs(dt, time) {
   playerUp(_pu);
+  camera.getWorldPosition(_camPos);
+  camera.getWorldDirection(_camDir);
   for (const n of npcs) {
     npcUp(n, _nu);
     const dPlayer = _nu.angleTo(_pu);
-    n.bubble.visible = talking !== n && dPlayer < 0.75 && dPlayer > 0.2;
+    const mark = questMark(n);
+    n.bubble.material.map = bubbleTex[mark || 'dots'];
+    n.bubble.getWorldPosition(_bw);
+    const inView = _bw.distanceTo(_camPos) > 4.5 && _bw.clone().sub(_camPos).dot(_camDir) > 0;
+    n.bubble.visible = talking !== n && inView && (mark ? dPlayer > 0.18 : dPlayer < 0.75 && dPlayer > 0.2);
+    const sc = mark ? 0.8 : 0.62;
+    n.bubble.scale.set(sc, sc * 0.75, 1);
     n.walking = false;
     if (talking === n || dPlayer < 0.26) {
       turnToward(n.pivot, _pu, dt, 2);
@@ -1109,39 +1400,187 @@ function updateNpcs(dt, time) {
   }
 }
 
+/* ---------- quests: small, silly and saved in the browser ---------- */
+const QUEST_KEY = 'patatsaus-quests';
+let questState = {};
+try { questState = JSON.parse(localStorage.getItem(QUEST_KEY) || '{}'); } catch (e) { questState = {}; }
+function saveQuests() { try { localStorage.setItem(QUEST_KEY, JSON.stringify(questState)); } catch (e) { /* optional */ } }
+const flags = { bottle: !!questState.bottle, koi: false, wind: false };
+const QUESTS = [
+  {
+    id: 'sauce', giver: 'Saté', title: 'Saus alarm', goal: "Find Saté's sauce bottle near the windmill",
+    offer: [
+      'Disaster! Absolute disaster! I lost my bottle of satésaus.',
+      'Without it I\'m just a sad, dry cone. I think I dropped it near the <b>windmill</b>. Could you look for it?',
+    ],
+    waiting: 'Still no sauce? I can feel myself drying out. Try around the <b>windmill</b>.',
+    done: ['You found it! My hero. I would hug you, but we\'d both get sticky.', 'I\'ll tell everyone you\'re a sauce professional. Very rare title.'],
+    check: () => flags.bottle,
+  },
+  {
+    id: 'koi', giver: 'Joppie', title: 'Hungry koi', goal: 'Say hi to the koi in the pond (click the water)',
+    offer: [
+      'Psst. The koi in the pond have been staring at me all day.',
+      'I think they want attention. Could you go and <b>click the pond</b>? They like a little splash.',
+    ],
+    waiting: 'The koi are still waiting. The pond is the round blue thing. Click it!',
+    done: ['They jumped? For you? They never jump for me.', 'Fine. You\'re the koi whisperer now. I\'m not jealous. Much.'],
+    check: () => flags.koi,
+  },
+  {
+    id: 'wind', giver: 'Oorlog', title: 'Not enough wind', goal: 'Give the windmill sails a push (click the windmill)',
+    offer: [
+      'Have you seen the windmill? It\'s barely turning. In the Netherlands! Embarrassing.',
+      'Go and <b>click the windmill</b> to give it a push. My fries need drying.',
+    ],
+    waiting: 'The sails are still lazy. Give that windmill a click.',
+    done: ['Now THAT is proper Dutch wind. My fries are blown dry.', 'Also my mayo is now on my satay. Worth it.'],
+    check: () => flags.wind,
+  },
+  {
+    id: 'gold', giver: 'Ketchup', title: 'Golden fry hunt', goal: 'Find all 7 golden fries',
+    offer: [
+      'Legend says there are seven <b>golden fries</b> hidden on this planet.',
+      'Find them all and you become the first official <b>Patatmeester</b>. Look everywhere, even on the bottom of the planet.',
+    ],
+    waiting: () => `${goldFries.filter((g) => g.found).length} of ${goldFries.length} golden fries so far. Keep looking, even on the bottom of the planet!`,
+    done: ['All seven! I hereby name you <b>Patatmeester</b>.', 'There is no hall of fame yet. But I\'ll remember you. For at least a minute.'],
+    check: () => goldFries.every((g) => g.found),
+  },
+];
+const FINALE = [
+  'You helped everyone on the planet! Saté has sauce, the koi are happy, the windmill is spinning and you\'re a Patatmeester.',
+  'Thanks for playing around. Want to hear when the first PatatSaus game comes out?',
+  'Send a message to <a href="mailto:hello@patatsausgames.com">hello@patatsausgames.com</a>. Jimmy reads everything.',
+];
+function questFor(n) { return QUESTS.find((q) => q.giver === n.name); }
+function questMark(n) {
+  const q = questFor(n);
+  if (q) {
+    const st = questState[q.id];
+    if (!st) return 'quest';
+    if (st === 'active' && q.check()) return 'ready';
+    return null;
+  }
+  if (n.name === 'Mayo' && QUESTS.every((x) => questState[x.id] === 'done') && !questState.finale) return 'ready';
+  return null;
+}
+const questBtn = document.getElementById('quests-btn');
+const questLog = document.getElementById('quest-log');
+function renderQuestLog() {
+  if (!questLog) return;
+  const started = QUESTS.filter((q) => questState[q.id]);
+  const doneCount = QUESTS.filter((q) => questState[q.id] === 'done').length;
+  if (questBtn) questBtn.querySelector('b').textContent = `${doneCount}/${QUESTS.length}`;
+  questLog.innerHTML = started.length
+    ? '<ul>' + started.map((q) => {
+      const st = questState[q.id];
+      const ready = st === 'active' && q.check();
+      return `<li class="${st}${ready ? ' ready' : ''}"><b>${q.title}</b><span>${st === 'done' ? 'Done!' : ready ? `Go back to ${q.giver}` : q.goal}</span></li>`;
+    }).join('') + '</ul>'
+    : '<p>No quests yet. Talk to the fries with a <b>!</b> above their heads.</p>';
+}
+questBtn?.addEventListener('click', () => {
+  const open = questLog.classList.toggle('open');
+  questBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+});
+renderQuestLog();
+
 let talking = null;
+let script = [];
+let scriptIdx = 0;
 const talkName = document.getElementById('talk-name');
 const talkLine = document.getElementById('talk-line');
 const talkNext = document.getElementById('talk-next');
 const talkBye = document.getElementById('talk-bye');
+const talkCard = document.getElementById('talk');
+function scriptFor(n) {
+  const q = questFor(n);
+  if (q) {
+    const st = questState[q.id];
+    if (!st) {
+      questState[q.id] = 'active';
+      saveQuests();
+      renderQuestLog();
+      setTimeout(() => showToast(`<b>New quest: ${q.title}</b>${q.goal}`, 3.5), 400);
+      return q.offer;
+    }
+    if (st === 'active' && !q.check()) return [typeof q.waiting === 'function' ? q.waiting() : q.waiting];
+    if (st === 'active' && q.check()) {
+      questState[q.id] = 'done';
+      saveQuests();
+      renderQuestLog();
+      burstAround(n);
+      setTimeout(() => showToast(`<b>Quest complete: ${q.title}</b>${QUESTS.filter((x) => questState[x.id] === 'done').length} of ${QUESTS.length} done`, 3.5), 400);
+      return q.done;
+    }
+  }
+  if (n.name === 'Mayo' && QUESTS.every((x) => questState[x.id] === 'done') && !questState.finale) {
+    questState.finale = 'done';
+    saveQuests();
+    burstAround(n);
+    return FINALE;
+  }
+  // everyday chatter from index.html, continuing where the last chat stopped
+  const out = [];
+  for (let k = 0; k < n.lines.length; k++) out.push(n.lines[(n.line + k) % n.lines.length]);
+  n.line++;
+  return out;
+}
 function showLine() {
-  const n = talking;
-  const i = n.line % n.lines.length;
-  talkName.textContent = n.name;
-  talkName.style.setProperty('--dot', n.dot);
-  talkLine.innerHTML = n.lines[i];
-  talkNext.textContent = i === n.lines.length - 1 ? 'Start over' : 'Next';
+  talkName.textContent = talking.name;
+  talkName.style.setProperty('--dot', talking.dot);
+  talkLine.innerHTML = script[scriptIdx];
+  const last = scriptIdx === script.length - 1;
+  talkNext.textContent = last ? 'Bye!' : 'Next';
+  talkBye.hidden = last;
 }
 function startTalk(n) {
-  if (n.talked) n.line++;
-  n.talked = true;
   talking = n;
   target = null;
+  script = scriptFor(n);
+  scriptIdx = 0;
   showLine();
   setSpot('talk');
 }
 function nextLine() {
   if (!talking) return;
-  talking.line++;
+  if (scriptIdx >= script.length - 1) { endTalk(); return; }
+  scriptIdx++;
   showLine();
 }
 function endTalk() {
   if (talking) talking.cooldown = true;
   talking = null;
+  talkCard?.classList.remove('as-bubble');
   setSpot(null);
 }
 talkNext?.addEventListener('click', nextLine);
 talkBye?.addEventListener('click', () => { endTalk(); canvas.focus?.(); });
+
+// keep the conversation as a comic speech bubble above the fry who is talking (wide screens)
+const _head = new THREE.Vector3();
+const _bubblePos = new THREE.Vector2();
+function placeTalkBubble() {
+  if (!talking || !talkCard) return;
+  if (window.innerWidth < 760) { talkCard.classList.remove('as-bubble'); return; }
+  _head.set(0, R + 1.95, 0);
+  talking.pivot.localToWorld(_head);
+  _head.project(camera);
+  if (_head.z > 1 || Math.abs(_head.x) > 1.1 || Math.abs(_head.y) > 1.1) { talkCard.classList.remove('as-bubble'); return; }
+  const x = (_head.x * 0.5 + 0.5) * window.innerWidth;
+  const y = (-_head.y * 0.5 + 0.5) * window.innerHeight;
+  const h = talkCard.offsetHeight || 180;
+  const bx = Math.round(THREE.MathUtils.clamp(x, 190, window.innerWidth - 190));
+  const by = Math.round(THREE.MathUtils.clamp(y, h + (hintHidden ? 100 : 180), window.innerHeight - 10));
+  // only follow bigger moves, so the buttons hold still while you click them
+  if (!talkCard.classList.contains('as-bubble') || Math.abs(bx - _bubblePos.x) > 24 || Math.abs(by - _bubblePos.y) > 24) {
+    _bubblePos.set(bx, by);
+    talkCard.style.setProperty('--bx', `${bx}px`);
+    talkCard.style.setProperty('--by', `${by}px`);
+  }
+  talkCard.classList.add('as-bubble');
+}
 
 /* ---------- info cards ---------- */
 const cards = new Map([...document.querySelectorAll('[data-spot]')].map((el) => [el.dataset.spot, el]));
@@ -1165,7 +1604,7 @@ function updateSpot() {
     if (upNow.angleTo(npcUp(talking, _su)) > 0.38) endTalk();
     else return;
   }
-  if (nearest && nearestA < 0.24 && !nearest.cooldown) { startTalk(nearest); return; }
+  if (nearest && nearestA < 0.24 && !nearest.cooldown && (!target || target.npc === npcs.indexOf(nearest))) { startTalk(nearest); return; }
   let best = null, bestA = Infinity;
   for (const l of landmarks) {
     const a = upNow.angleTo(l.dir);
@@ -1177,10 +1616,69 @@ function updateSpot() {
 /* ---------- hint ---------- */
 const hint = document.getElementById('hint');
 let hintHidden = false;
-function hideHint() {
-  if (hintHidden) return;
+let walkedFor = 0;
+function hideHint(force = false) {
+  // the controls stay up until someone has actually walked around for a bit
+  if (hintHidden || (!force && walkedFor < 6)) return;
   hintHidden = true;
   hint?.classList.add('gone');
+}
+document.getElementById('hint-close')?.addEventListener('click', () => hideHint(true));
+document.getElementById('help')?.addEventListener('click', () => {
+  hintHidden = !hintHidden;
+  hint?.classList.toggle('gone', hintHidden);
+  walkedFor = 0;
+});
+
+/* ---------- play: jumping, trees, koi, golden fries ---------- */
+let jumpT = 0;
+function jump() { if (jumpT === 0) jumpT = 0.0001; }
+let sailBoost = 0;
+function shakeTree(i) {
+  const t = trees[i];
+  t.shake = 1.2;
+  if (t.sakura >= 0) {
+    for (let k = 0; k < PETALS; k++) {
+      if (k % sakuraDirs.length !== t.sakura) continue;
+      const p = petalState[k];
+      p.h = 2.2 * p.s * (0.7 + rand() * 0.3);
+      p.speed = 0.6 + rand() * 0.5;
+    }
+  }
+}
+function splashKoi() {
+  koi.forEach((k, i) => { k.jump = -i * 0.18; });
+  if (questState.koi === 'active') { flags.koi = true; renderQuestLog(); }
+}
+
+const goldCount = document.getElementById('gold-count');
+const toast = document.getElementById('toast');
+let toastTimer = 0;
+function showToast(text, seconds = 3) {
+  if (!toast) return;
+  toast.innerHTML = text;
+  toast.classList.add('show');
+  toastTimer = seconds;
+}
+function updateGoldCount() {
+  if (goldCount) goldCount.textContent = `${goldFries.filter((g) => g.found).length}/${goldFries.length}`;
+}
+updateGoldCount();
+let _qlT = 0;
+function renderQuestLogThrottled(dt) { _qlT -= dt; if (_qlT <= 0) { _qlT = 1; renderQuestLog(); } }
+function checkGold() {
+  for (const g of goldFries) {
+    if (g.found) continue;
+    if (upNow.angleTo(g.dir) < 0.085) {
+      g.found = true;
+      g.pop = 0.5;
+      const n = goldFries.filter((x) => x.found).length;
+      try { localStorage.setItem(GOLD_KEY, JSON.stringify(goldFries.filter((x) => x.found).map((x) => x.id))); } catch (e) { /* storage is optional */ }
+      updateGoldCount();
+      if (n === goldFries.length) showToast('<b>All golden fries found!</b> You clearly have a nose for patat. Thanks for exploring.', 6);
+      else showToast(`<b>Golden fry found!</b> ${n} of ${goldFries.length}`);
+    }
+  }
 }
 
 /* ---------- resize and loop ---------- */
@@ -1232,13 +1730,80 @@ function frame() {
   skyRing.quaternion.copy(camRig.quaternion).multiply(_skyQ.setFromAxisAngle(UP, skyYaw + headingLag()));
   updateSpot();
 
+  // jumping
+  if (jumpT > 0) {
+    jumpT += dt / 0.55;
+    if (jumpT >= 1) jumpT = 0;
+  }
+  const jumpH = jumpT > 0 ? Math.sin(Math.PI * jumpT) * 0.9 : 0;
+  buddy.position.y = R + jumpH;
+  shadowBlob.scale.setScalar(1 - jumpH * 0.35);
+  if (walking) walkedFor += dt;
+  if (walkedFor > 6) hideHint();
+
+  // trees, sails, koi, fries, gold
+  for (const t of trees) {
+    if (t.shake > 0) {
+      t.shake = Math.max(0, t.shake - dt);
+      t.inner.rotation.z = Math.sin(time * 28) * 0.07 * t.shake;
+    }
+  }
+  sailBoost *= Math.pow(0.35, dt);
+  if (reduceMotion) sails.rotation.z -= dt * sailBoost;
+  for (const k of koi) {
+    k.a += dt * k.speed;
+    let y = 0.09;
+    if (k.jump !== 0) {
+      k.jump += dt / 0.9;
+      if (k.jump >= 1) k.jump = 0;
+      else if (k.jump > 0) y += Math.sin(Math.PI * k.jump) * 0.7;
+    }
+    k.fish.position.set(Math.cos(k.a) * k.r, y, Math.sin(k.a) * k.r);
+    k.fish.rotation.set(k.jump > 0 ? Math.cos(Math.PI * k.jump) * -0.8 : 0, -k.a, 0, 'YXZ');
+  }
+  for (const b of fryBurst) {
+    if (b.life <= 0) continue;
+    b.life -= dt;
+    b.v.y -= 7 * dt;
+    b.f.position.addScaledVector(b.v, dt);
+    b.f.rotation.x += b.spin.x * dt; b.f.rotation.y += b.spin.y * dt; b.f.rotation.z += b.spin.z * dt;
+    if (b.life <= 0 || b.f.position.y < 0) { b.f.visible = false; b.life = 0; }
+  }
+  for (const g of goldFries) {
+    if (g.found && g.pop <= 0) continue;
+    g.spin.rotation.y = time * 1.6 + g.id;
+    g.spin.position.y = 0.75 + Math.sin(time * 2 + g.id) * 0.12;
+    if (g.pop > 0) {
+      g.pop -= dt;
+      g.spin.scale.setScalar(1 + (0.5 - g.pop) * 2);
+      if (g.pop <= 0) g.holder.visible = false;
+    }
+  }
+  checkGold();
+  bottle.visible = questState.sauce === 'active' && !flags.bottle;
+  if (bottle.visible) {
+    if (upNow.angleTo(bottle.userData.dir) < 0.09) {
+      flags.bottle = true;
+      questState.bottle = true;
+      saveQuests();
+      renderQuestLog();
+      showToast('<b>Sauce bottle found!</b>Bring it back to Saté.');
+    }
+  }
+  if (questState.gold === 'active') renderQuestLogThrottled(dt);
+  placeTalkBubble();
+  if (toastTimer > 0) {
+    toastTimer -= dt;
+    if (toastTimer <= 0) toast?.classList.remove('show');
+  }
+
   // buddy waddle
   const w = walking ? 1 : 0;
   buddyBody.position.y = w * Math.abs(Math.sin(time * 11)) * 0.12 + (1 - w) * Math.sin(time * 2) * 0.02;
   buddyBody.rotation.z = w * Math.sin(time * 11) * 0.12;
 
   if (!reduceMotion) {
-    sails.rotation.z -= dt * 0.6;
+    sails.rotation.z -= dt * (0.6 + sailBoost);
     cloudRig.rotation.y += dt * 0.01;
     cloudBand.rotation.y += dt * 0.006;
     for (const fp of farPlanets) {
@@ -1262,4 +1827,4 @@ document.body.classList.add('world-ready');
 setSpot('welcome');
 requestAnimationFrame(frame);
 
-window.__patatsaus = { goTo, pivot, landmarks, npcs, walkToNpc: (i) => { npcs[i].cooldown = false; target = { npc: i, dir: npcUp(npcs[i]), stop: 0.2 }; } };
+window.__patatsaus = { goTo, pivot, landmarks, npcs, questState, flags, bottle, jump, shakeTree, splashKoi, burstFries, goldFries, walkTo: (dir) => { target = { dir, stop: 0.02 }; }, walkToNpc: (i) => { npcs[i].cooldown = false; target = { npc: i, dir: npcUp(npcs[i]), stop: 0.2 }; } };
