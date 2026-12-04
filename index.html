@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PatatSaus Games</title>
+<meta name="description" content="PatatSaus Games is a tiny game studio from the Netherlands. Walk around our little planet, talk to the fries and find out what's cooking.">
+<meta property="og:title" content="PatatSaus Games">
+<meta property="og:description" content="Tiny studio, generous portions. PatatSaus Games is a one-person game studio from the Netherlands. Come walk around our little planet.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://patatsausgames.com/">
+<meta property="og:image" content="https://patatsausgames.com/brand/preview-1200x630.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#1F3C88">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="/fonts/zen-maru-gothic-latin-900-normal.woff2" as="font" type="font/woff2" crossorigin>
+<script>
+  // hide the text version while the little planet loads, so it doesn't flash by first
+  (function () {
+    var d = document.documentElement;
+    d.classList.add('booting');
+    var h = parseFloat(new URLSearchParams(location.search).get('hour'));
+    if (!isFinite(h)) { var n = new Date(); h = n.getHours() + n.getMinutes() / 60; }
+    if (h < 6.5 || h >= 20.5) d.classList.add('boot-night');
+    function unboot() { d.classList.remove('booting'); }
+    window.__unboot = unboot;
+    window.addEventListener('error', unboot);
+    setTimeout(function () { if (!document.body || !document.body.classList.contains('world-ready')) unboot(); }, 8000);
+  })();
+</script>
+  <script type="module" crossorigin src="/assets/index-Blod34Jh.js"></script>
+  <link rel="modulepreload" crossorigin href="/assets/three-Cx8MkvMw.js">
+  <link rel="stylesheet" crossorigin href="/assets/index-D5JBljQd.css">
+</head>
+<body class="plain">
+<div class="boot" aria-hidden="true"><img src="/logo.svg" alt=""><span>Frying up a tiny planet…</span></div>
+<canvas id="world" aria-hidden="true"></canvas>
+
+<div class="bar">
+  <div class="left"><a class="brand" href="./"><img src="/logo.svg" alt=""><span>PatatSaus Games</span></a>
+    <span class="gold" title="Golden fries found"><svg viewBox="0 0 12 24" aria-hidden="true"><rect x="3" y="1" width="6" height="22" rx="1.5" fill="#FFC93C" stroke="#1b1d2e" stroke-width="1.6" transform="rotate(12 6 12)"/></svg><b id="gold-count">0/7</b><span class="gold-label">golden fries</span></span>
+    <button type="button" class="quests-btn" id="quests-btn" aria-expanded="false" aria-controls="quest-log"><span class="q-label">Quests </span><b>0/4</b></button>
+    <button type="button" class="car-btn" id="car-btn" hidden aria-pressed="false" title="Drive the Patatbak (F)"><svg viewBox="0 0 32 20" aria-hidden="true"><path d="M3 6h26l-3 8H6z" fill="#F6F7FB" stroke="#1b1d2e" stroke-width="1.8" stroke-linejoin="round"/><path d="M9 6l1-5M13 6l0-5.5M17 6l1-5M21 6l2-4.5" stroke="#F2D06B" stroke-width="2.4" stroke-linecap="round"/><circle cx="9" cy="16" r="3" fill="#2b2d36"/><circle cx="23" cy="16" r="3" fill="#2b2d36"/></svg><span class="car-label">Patatbak</span></button>
+    <div class="quest-log" id="quest-log"></div></div>
+  <nav aria-label="Places in the world">
+    <button type="button" data-go="welcome">Welcome</button>
+    <button type="button" data-go="studio">Studio</button>
+    <button type="button" data-go="game"><span class="long">First game</span><span class="short">Game</span></button>
+    <button type="button" data-go="contact">Contact</button>
+    <button type="button" id="help" aria-label="Show or hide the controls">?</button>
+    <button type="button" class="toggle" id="toggle"><span class="long">Read as text</span><span class="short">Text</span></button>
+  </nav>
+</div>
+
+<main>
+  <div class="intro">
+    <h1>Tiny studio, generous portions.</h1>
+    <p>PatatSaus Games is a one-person game studio from the Netherlands.</p>
+  </div>
+
+  <section class="card" data-spot="welcome">
+    <span class="badge" aria-hidden="true"><svg viewBox="0 0 64 64"><g class="bob"><rect x="6" y="14" width="52" height="7" rx="2" fill="#1b1d2e"/><rect x="10" y="21" width="44" height="5" rx="1" fill="#d4462f" stroke="#1b1d2e" stroke-width="2"/><rect x="15" y="20" width="7" height="38" rx="2" fill="#d4462f" stroke="#1b1d2e" stroke-width="2.5"/><rect x="42" y="20" width="7" height="38" rx="2" fill="#d4462f" stroke="#1b1d2e" stroke-width="2.5"/><rect x="12" y="31" width="40" height="5" rx="1" fill="#d4462f" stroke="#1b1d2e" stroke-width="2"/></g></svg></span>
+    <p class="where">At the torii gate</p>
+    <h2>Welkom! Mind the sauce.</h2>
+    <p>You've landed on a very small planet. A one-person game studio lives here, along with a bunch of chatty fries. Walk around, poke things, jump on stuff. The koi don't bite.</p>
+  </section>
+
+  <section class="card" data-spot="studio">
+    <span class="badge" aria-hidden="true"><svg viewBox="0 0 64 64"><path d="M24 60 L28 26 H36 L40 60 Z" fill="#56705a" stroke="#1b1d2e" stroke-width="2.5" stroke-linejoin="round"/><path d="M26 27 L32 18 L38 27 Z" fill="#3b3d40" stroke="#1b1d2e" stroke-width="2.5" stroke-linejoin="round"/><g class="spin"><rect x="30" y="2" width="4" height="22" fill="#fff6dc" stroke="#1b1d2e" stroke-width="2"/><rect x="30" y="24" width="4" height="22" fill="#fff6dc" stroke="#1b1d2e" stroke-width="2"/><rect x="10" y="22" width="22" height="4" fill="#fff6dc" stroke="#1b1d2e" stroke-width="2"/><rect x="32" y="22" width="22" height="4" fill="#fff6dc" stroke="#1b1d2e" stroke-width="2"/><circle cx="32" cy="24" r="3.5" fill="#1b1d2e"/></g></svg></span>
+    <p class="where">At the windmill</p>
+    <h2>Where the games get made</h2>
+    <p>One person, too much coffee and the occasional stroopwafel. That's the whole studio.</p>
+    <p>No fixed genre and no formula. Just games I'd love to play myself, served with a little extra sauce.</p>
+  </section>
+
+  <section class="card" data-spot="game">
+    <span class="badge" aria-hidden="true"><svg viewBox="0 0 64 64"><rect x="8" y="10" width="48" height="6" rx="2" fill="#7a5634" stroke="#1b1d2e" stroke-width="2"/><rect x="10" y="16" width="44" height="40" fill="#fff6dc"/><g class="peek"><rect x="22" y="36" width="5" height="16" fill="#f2d06b" stroke="#1b1d2e" stroke-width="1.5"/><rect x="29" y="33" width="5" height="19" fill="#f2d06b" stroke="#1b1d2e" stroke-width="1.5"/><rect x="36" y="36" width="5" height="16" fill="#f2d06b" stroke="#1b1d2e" stroke-width="1.5"/></g><g class="sway"><rect x="10" y="16" width="14" height="26" fill="#1f3c88" stroke="#1b1d2e" stroke-width="2"/></g><g class="sway" style="animation-delay:-.6s"><rect x="25" y="16" width="14" height="26" fill="#1f3c88" stroke="#1b1d2e" stroke-width="2"/></g><g class="sway" style="animation-delay:-1.2s"><rect x="40" y="16" width="14" height="26" fill="#1f3c88" stroke="#1b1d2e" stroke-width="2"/></g><rect x="6" y="50" width="52" height="8" rx="2" fill="#b88a5a" stroke="#1b1d2e" stroke-width="2"/></svg></span>
+    <p class="where">At the snack stand</p>
+    <h2>Shh. Something's cooking.</h2>
+    <p>The first game is behind that curtain and it's nearly done. No peeking, the fries already tried.</p>
+    <p>When the Steam page opens, this snack stand hears it first. Then you.</p>
+  </section>
+
+  <section class="card" data-spot="contact">
+    <span class="badge" aria-hidden="true"><svg viewBox="0 0 64 64"><g class="peek" style="animation-duration:3.2s"><rect x="22" y="8" width="20" height="14" rx="1.5" fill="#fff" stroke="#1b1d2e" stroke-width="2"/><path d="M22 9 L32 17 L42 9" fill="none" stroke="#1b1d2e" stroke-width="2"/></g><rect x="18" y="16" width="28" height="42" rx="12" fill="#c8372d" stroke="#1b1d2e" stroke-width="2.5"/><rect x="24" y="24" width="16" height="3" rx="1.5" fill="#1b1d2e"/><rect x="25" y="34" width="14" height="9" rx="1" fill="#fff6dc" stroke="#1b1d2e" stroke-width="1.5"/></svg></span>
+    <p class="where">At the postbox</p>
+    <h2>Post for the studio</h2>
+    <p>Press, playtesting, collabs, or just your favourite sauce. It all fits in here.</p>
+    <a class="mail" href="mailto:hello@patatsausgames.com">hello@patatsausgames.com</a>
+  </section>
+
+  <section class="card talk" id="talk" data-spot="talk" aria-live="polite">
+    <span class="badge" aria-hidden="true"><img src="/favicon.svg" alt="" style="width:44px;height:44px"></span>
+    <p class="where" id="talk-name"></p>
+    <p class="talk-line" id="talk-line"></p>
+    <div class="talk-actions">
+      <button type="button" id="talk-next">Next</button>
+      <button type="button" id="talk-bye" class="quiet">Bye</button>
+    </div>
+  </section>
+
+  <!-- The locals. Each fry walks around the world and says these lines, in order.
+       data-sauce / data-sauce2 / data-band are colours. Add, remove or edit freely: no rebuild needed. -->
+  <section class="card fries" data-spot="fries">
+    <h2>What the fries say</h2>
+    <div class="npc" data-npc="Mayo" data-sauce="#FFF6DC" data-band="#1F3C88">
+      <h3>Mayo</h3>
+      <p>Hoi! Welcome to PatatSaus Games. Everything you see here is made by one person: Jimmy.</p>
+      <p>Some of the locals could use a hand. Look for the fries with a <b>!</b> above their heads.</p>
+      <p>Jimmy is a software engineer from the Netherlands with about ten years of experience. Making games is what he does after hours.</p>
+      <p>Want to know more about him? Have a look at <a href="https://jimmynguyen.nl" target="_blank" rel="noopener">jimmynguyen.nl</a>.</p>
+    </div>
+    <div class="npc" data-npc="Joppie" data-sauce="#F2C84B" data-band="#2F7D5B">
+      <h3>Joppie</h3>
+      <p>Rumour has it the studio only makes games Jimmy wants to play himself. Selfish? Genius? Bit of both.</p>
+      <p>And no endless grind. The only grinding around here is the pepper mill.</p>
+    </div>
+    <div class="npc" data-npc="Saté" data-sauce="#9A5B2E" data-band="#B03A2E">
+      <h3>Saté</h3>
+      <p>Why fries? PatatSaus is Dutch for fry sauce. The best part of the patat, if you ask me.</p>
+      <p>Tiny studio, generous portions. That's the whole idea.</p>
+    </div>
+    <div class="npc" data-npc="Oorlog" data-sauce="#FFF6DC" data-sauce2="#9A5B2E" data-band="#5B3A8C">
+      <h3>Oorlog</h3>
+      <p>Psst. I tried to peek behind the curtain at the snack stand. Couldn't see a thing.</p>
+      <p>When the first game gets its Steam page, the snack stand is where you'll hear it first.</p>
+    </div>
+    <div class="npc" data-npc="Ketchup" data-sauce="#D9402B" data-band="#1F3C88">
+      <h3>Ketchup</h3>
+      <p>Look up. Every one of those little planets could be a game one day.</p>
+      <p>Come back at night. The lanterns light up and you can see the stars.</p>
+    </div>
+  </section>
+</main>
+
+<div id="hint" role="note" aria-label="Controls">
+  <span class="key-hint"><span class="ctl"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows to walk</span><span class="ctl">Click anywhere to go there</span><span class="ctl"><kbd>Space</kbd> jump</span><span class="ctl"><kbd>Q</kbd><kbd>E</kbd> camera</span><span class="ctl"><kbd>Enter</kbd> next line</span></span>
+  <span class="touch-hint"><span class="ctl">Tap to walk</span><span class="ctl">Tap your fry to jump</span><span class="ctl">Tap trees, the pond and the stand</span></span>
+  <button type="button" id="hint-close" aria-label="Hide the controls">×</button>
+</div>
+<div id="drive-pad" aria-label="Driving controls">
+  <div class="steer"><button type="button" data-drive="left" aria-label="Steer left">◀</button><button type="button" data-drive="right" aria-label="Steer right">▶</button></div>
+  <div class="pedals"><button type="button" data-drive="handbrake" class="drift" aria-label="Drift">Drift</button><button type="button" data-drive="back" aria-label="Brake and reverse">▼</button><button type="button" data-drive="forward" aria-label="Gas">▲</button></div>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<footer>
+  © 2026 PatatSaus Games. Made in the Netherlands. KvK 85014915.
+</footer>
+
+</body>
+</html>
