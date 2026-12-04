@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PatatSaus Games</title>
+<meta name="description" content="PatatSaus Games is an independent game studio from the Netherlands, making story-driven games with heart. Walk around our tiny world to say hello.">
+<meta property="og:title" content="PatatSaus Games">
+<meta property="og:description" content="Tiny studio, generous portions. An independent game studio from the Netherlands.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://patatsausgames.com/">
+<meta property="og:image" content="https://patatsausgames.com/brand/patatsaus-games-logo-1024.png">
+<meta name="theme-color" content="#1F3C88">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/zen-maru-gothic-latin-900-normal.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+  @font-face { font-family: "Zen Maru Gothic"; font-weight: 500; font-display: swap; src: url("fonts/zen-maru-gothic-latin-500-normal.woff2") format("woff2"); }
+  @font-face { font-family: "Zen Maru Gothic"; font-weight: 700; font-display: swap; src: url("fonts/zen-maru-gothic-latin-700-normal.woff2") format("woff2"); }
+  @font-face { font-family: "Zen Maru Gothic"; font-weight: 900; font-display: swap; src: url("fonts/zen-maru-gothic-latin-900-normal.woff2") format("woff2"); }
+
+  :root {
+    --delft: #1F3C88;
+    --delft-soft: #4A5F96;
+    --porcelain: #F6F7FB;
+    --sauce: #F2D06B;
+    --sky-top: #4F9BE8;
+    --sky-mid: #A3CDF5;
+    --sky-bottom: #F0F8FF;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    font-family: "Zen Maru Gothic", "Hiragino Maru Gothic ProN", "Arial Rounded MT Bold", system-ui, sans-serif;
+    font-weight: 500;
+    color: var(--delft);
+    background: var(--porcelain);
+    line-height: 1.65;
+  }
+  a { color: inherit; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+  :focus-visible { outline: 3px solid var(--sauce); outline-offset: 3px; border-radius: 8px; }
+
+  /* ---------- top bar ---------- */
+  .bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    padding: 18px clamp(16px, 3vw, 28px);
+  }
+  .brand { display: flex; align-items: center; gap: 12px; font-weight: 900; font-size: 1.15rem; text-decoration: none; }
+  .brand img { width: 44px; height: 44px; display: block; }
+  .world-ready.is-night:not(.plain) .brand { color: var(--porcelain); }
+  .world-ready.is-night:not(.plain) .brand img { outline: 2px solid var(--porcelain); border-radius: 12px; }
+  nav { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  nav button {
+    font: inherit; font-weight: 700; font-size: .95rem; color: var(--delft);
+    background: rgba(246, 247, 251, .85); border: 2px solid var(--delft); border-radius: 999px;
+    padding: 6px 14px; cursor: pointer;
+  }
+  nav button:hover { background: var(--porcelain); }
+  nav button[aria-current="true"] { background: var(--sauce); }
+  nav .toggle { border-style: dashed; }
+
+  /* ---------- content cards (Delft tile frame) ---------- */
+  .card {
+    background: var(--porcelain);
+    border: 2px solid var(--delft);
+    border-radius: 16px;
+    outline: 1px solid var(--delft);
+    outline-offset: -9px;
+    padding: 26px 28px 24px;
+  }
+  .card h2 { font-weight: 900; font-size: 1.55rem; line-height: 1.25; margin: 0 0 10px; }
+  .card p { margin: 0 0 .8em; color: var(--delft-soft); }
+  .card p:last-child { margin-bottom: 0; }
+  .card .mail { font-weight: 900; font-size: 1.15rem; color: var(--delft); word-break: break-word; }
+  .card .where { font-size: .9rem; color: var(--delft-soft); margin: 0 0 6px; }
+
+
+  /* conversations with the locals */
+  .talk #talk-name { font-weight: 900; font-size: 1.2rem; color: var(--delft); display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+  .talk #talk-name::before { content: ""; width: 16px; height: 16px; border-radius: 50%; background: var(--dot, #FFF6DC); border: 2px solid var(--delft); }
+  .talk .talk-line { color: var(--delft); font-size: 1.1rem; }
+  .talk .talk-line a { font-weight: 700; }
+  .talk-actions { display: flex; gap: 8px; margin-top: 14px; }
+  .talk-actions button {
+    font: inherit; font-weight: 700; font-size: .95rem; color: var(--delft); cursor: pointer;
+    background: var(--sauce); border: 2px solid var(--delft); border-radius: 999px; padding: 5px 16px;
+  }
+  .talk-actions button.quiet { background: transparent; }
+  .plain .talk { display: none; }
+  .fries h3 { font-weight: 900; font-size: 1.1rem; margin: 14px 0 4px; }
+  .fries .npc p { margin: 0 0 .4em; }
+  .world-ready:not(.plain) .fries { display: none; }
+
+  /* ---------- plain text mode (also the no-JS / no-WebGL version) ---------- */
+  #world, #hint { display: none; }
+  .plain main { max-width: 720px; margin: 0 auto; padding: 24px clamp(16px, 4vw, 28px) 32px; display: grid; gap: 20px; }
+  .plain nav button[data-go] { display: none; }
+  .plain .toggle { display: none; }
+  .plain.world-ready .toggle { display: inline-block; }
+  .plain .where { display: none; }
+  .plain .intro { padding: 32px 0 8px; }
+  .intro h1 { font-weight: 900; font-size: clamp(2.2rem, 6vw, 3.6rem); line-height: 1.1; margin: 0 0 14px; }
+  .intro p { margin: 0; max-width: 32em; color: var(--delft-soft); font-size: 1.15rem; }
+  footer { max-width: 720px; margin: 0 auto; padding: 0 clamp(16px, 4vw, 28px) 40px; font-size: .9rem; color: var(--delft-soft); }
+
+  /* ---------- world mode ---------- */
+  body.world-ready:not(.plain) {
+    background: linear-gradient(to bottom, var(--sky-top), var(--sky-mid) 55%, var(--sky-bottom) 85%);
+    height: 100vh; height: 100dvh; overflow: hidden;
+  }
+  .world-ready:not(.plain) #world {
+    display: block; position: fixed; inset: 0; width: 100%; height: 100%;
+    cursor: pointer; touch-action: manipulation;
+  }
+  .world-ready:not(.plain) .bar { position: fixed; top: 0; left: 0; right: 0; z-index: 2; pointer-events: none; }
+  .world-ready:not(.plain) .bar > * { pointer-events: auto; }
+  .world-ready:not(.plain) .intro,
+  .world-ready:not(.plain) footer { display: none; }
+  .world-ready:not(.plain) main { position: fixed; left: clamp(12px, 3vw, 28px); bottom: clamp(12px, 3vw, 28px); z-index: 2; width: min(400px, calc(100vw - 24px)); pointer-events: none; }
+  .world-ready:not(.plain) .card {
+    position: absolute; left: 0; bottom: 0; width: 100%;
+    opacity: 0; transform: translateY(12px); visibility: hidden;
+    transition: opacity .35s ease, transform .35s ease, visibility 0s linear .35s;
+    box-shadow: 0 10px 0 rgba(31, 60, 136, .12);
+  }
+  .world-ready:not(.plain) .card.active {
+    opacity: 1; transform: none; visibility: visible; pointer-events: auto;
+    transition: opacity .35s ease, transform .35s ease;
+  }
+  .world-ready:not(.plain) #hint {
+    display: block; position: fixed; left: 50%; bottom: clamp(12px, 3vw, 28px); transform: translateX(-50%);
+    z-index: 1; margin: 0; padding: 8px 16px; border-radius: 999px;
+    background: rgba(31, 60, 136, .85); color: var(--porcelain); font-size: .95rem; white-space: nowrap;
+    transition: opacity .6s ease;
+  }
+  #hint.gone { opacity: 0; }
+  .touch-hint { display: none; }
+  @media (pointer: coarse) { .key-hint { display: none; } .touch-hint { display: inline; } }
+
+  .short { display: none; }
+  @media (max-width: 720px) {
+    .brand > span { display: none; }
+    .brand img { width: 38px; height: 38px; }
+    .bar { padding: 12px; gap: 10px; }
+    nav { flex-wrap: nowrap; overflow-x: auto; gap: 4px; justify-content: flex-start; }
+    nav button { font-size: .82rem; padding: 4px 10px; white-space: nowrap; }
+    .long { display: none; } .short { display: inline; }
+    .world-ready:not(.plain) #hint { bottom: auto; top: 64px; font-size: .85rem; }
+    .card { padding: 22px 22px 20px; }
+    .card h2 { font-size: 1.3rem; }
+  }
+  @media (min-width: 721px) {
+    .world-ready:not(.plain) #hint { left: auto; right: clamp(12px, 3vw, 28px); transform: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .card, #hint { transition: none !important; }
+  }
+</style>
+</head>
+<body class="plain">
+<canvas id="world" aria-hidden="true"></canvas>
+
+<div class="bar">
+  <a class="brand" href="./"><img src="logo.svg" alt=""><span>PatatSaus Games</span></a>
+  <nav aria-label="Places in the world">
+    <button type="button" data-go="welcome">Welcome</button>
+    <button type="button" data-go="studio">Studio</button>
+    <button type="button" data-go="game"><span class="long">First game</span><span class="short">Game</span></button>
+    <button type="button" data-go="contact">Contact</button>
+    <button type="button" class="toggle" id="toggle"><span class="long">Read as text</span><span class="short">Text</span></button>
+  </nav>
+</div>
+
+<main>
+  <div class="intro">
+    <h1>Tiny studio, generous portions.</h1>
+    <p>PatatSaus Games is an independent game studio from the Netherlands.</p>
+  </div>
+
+  <section class="card" data-spot="welcome">
+    <p class="where">At the torii gate</p>
+    <h2>Welcome to PatatSaus Games</h2>
+    <p>A tiny independent game studio from the Netherlands, with a soft spot for Japan. Have a look around: the windmill, the snack stand and the postbox each have something to tell you.</p>
+  </section>
+
+  <section class="card" data-spot="studio">
+    <p class="where">At the windmill</p>
+    <h2>What we make</h2>
+    <p>Story-driven games with heart, a retro touch and a little sauce on top. Games you can finish, with characters you'll miss when they're over.</p>
+    <p>We're a small studio, so every game is modest in size and big on care.</p>
+  </section>
+
+  <section class="card" data-spot="game">
+    <p class="where">At the snack stand</p>
+    <h2>Our first game is still behind the curtain</h2>
+    <p>It's nearly ready, and we'd rather show it to you properly than early. When its Steam page opens, the curtain goes up here first.</p>
+  </section>
+
+  <section class="card" data-spot="contact">
+    <p class="where">At the postbox</p>
+    <h2>Say hello</h2>
+    <p>Press, playtesting, collaborations or just a chat about games.</p>
+    <a class="mail" href="mailto:hello@patatsausgames.com">hello@patatsausgames.com</a>
+  </section>
+
+  <section class="card talk" id="talk" data-spot="talk" aria-live="polite">
+    <p class="where" id="talk-name"></p>
+    <p class="talk-line" id="talk-line"></p>
+    <div class="talk-actions">
+      <button type="button" id="talk-next">Next</button>
+      <button type="button" id="talk-bye" class="quiet">Bye</button>
+    </div>
+  </section>
+
+  <!-- The locals. Each fry walks around the world and says these lines, in order.
+       data-sauce / data-sauce2 / data-band are colours. Add, remove or edit freely: no rebuild needed. -->
+  <section class="card fries" data-spot="fries">
+    <h2>What the fries say</h2>
+    <div class="npc" data-npc="Mayo" data-sauce="#FFF6DC" data-band="#1F3C88">
+      <h3>Mayo</h3>
+      <p>Hoi! Welcome to PatatSaus Games. Everything you see here is made by one person: Jimmy.</p>
+      <p>Jimmy is a software engineer from the Netherlands with about ten years of experience. Making games is what he does after hours.</p>
+      <p>Want to know more about him? Have a look at <a href="https://jimmynguyen.nl" target="_blank" rel="noopener">jimmynguyen.nl</a>.</p>
+    </div>
+    <div class="npc" data-npc="Joppie" data-sauce="#F2C84B" data-band="#2F7D5B">
+      <h3>Joppie</h3>
+      <p>The studio makes story-driven games. Characters first, everything else after.</p>
+      <p>Small games you can actually finish. No endless grind, just good portions.</p>
+    </div>
+    <div class="npc" data-npc="Saté" data-sauce="#9A5B2E" data-band="#B03A2E">
+      <h3>Saté</h3>
+      <p>Why fries? PatatSaus is Dutch for fry sauce. The best part of the patat, if you ask me.</p>
+      <p>Tiny studio, generous portions. That's the whole idea.</p>
+    </div>
+    <div class="npc" data-npc="Oorlog" data-sauce="#FFF6DC" data-sauce2="#9A5B2E" data-band="#5B3A8C">
+      <h3>Oorlog</h3>
+      <p>Psst. I tried to peek behind the curtain at the snack stand. Couldn't see a thing.</p>
+      <p>When the first game gets its Steam page, the snack stand is where you'll hear it first.</p>
+    </div>
+    <div class="npc" data-npc="Ketchup" data-sauce="#D9402B" data-band="#1F3C88">
+      <h3>Ketchup</h3>
+      <p>Look up. Every one of those little planets could be a game one day.</p>
+      <p>Come back at night. The lanterns light up and you can see the stars.</p>
+    </div>
+  </section>
+</main>
+
+<p id="hint"><span class="key-hint">Walk with WASD or the arrow keys, or click where you want to go</span><span class="touch-hint">Tap where you want to go</span></p>
+
+<footer>
+  © 2026 PatatSaus Games. Made in the Netherlands. KvK 85014915.
+</footer>
+
+<script>
+  document.getElementById('toggle').addEventListener('click', function () {
+    var plain = document.body.classList.toggle('plain');
+    this.querySelector('.long').textContent = plain ? 'Back to the world' : 'Read as text';
+    this.querySelector('.short').textContent = plain ? 'World' : 'Text';
+    window.scrollTo(0, 0);
+  });
+</script>
+<script type="module" src="world.js"></script>
+</body>
+</html>
