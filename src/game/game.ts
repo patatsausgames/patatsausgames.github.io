@@ -9,6 +9,7 @@ import { Player, type PlayerSurroundings } from '../actors/player';
 import { CameraRig } from '../camera/cameraRig';
 import { readNpcDefinitions } from '../content/npcContent';
 import { Keyboard } from '../input/keyboard';
+import { CameraDrag } from '../input/cameraDrag';
 import { Pointer } from '../input/pointer';
 import { sph } from '../math/sphere';
 import type { DebugParams } from '../platform/environment';
@@ -80,7 +81,9 @@ export class Game {
   /** Errands that are only remembered for this visit. */
   private readonly flags = { koi: false, wind: false };
   private readonly timer = new Timer();
+  private readonly touchScreen = window.matchMedia('(pointer: coarse)').matches;
   private booted = false;
+  private wasWalking = false;
   private readonly here = new Vector3();
   private readonly partnerAt = new Vector3();
 
@@ -173,8 +176,18 @@ export class Game {
     setupDrivePad(this.keyboard.virtual, (key) => {
       if (key === 'handbrake') this.car.hop(this.player);
     });
+    const drag = new CameraDrag(
+      options.canvas,
+      (radians) => {
+        this.player.yawCamera(radians);
+        this.hint.hide();
+      },
+      () => !this.car.driving,
+    );
     new Pointer(options.canvas, this.cameraRig.camera, () => [this.world.planet, ...ctx.map.clickables], {
-      clicked: () => this.hint.hide(),
+      ignoreClick: () => drag.takeSwallowedClick(),
+      // on a touch screen the first tap shows you've got it: the hint can go
+      clicked: () => this.hint.hide(this.touchScreen),
       interact: (interaction) => this.interact(interaction),
       walkTo: (dir) => {
         if (this.car.driving) return;
@@ -297,9 +310,8 @@ export class Game {
 
   private onEnteredCar(): void {
     this.carButton.setDriving(true);
-    const touch = window.matchMedia('(pointer: coarse)').matches;
     this.toast.show(
-      touch
+      this.touchScreen
         ? '<b>Vroem!</b>Use the buttons to drive. Tap Drift to hop, hold it to slide.'
         : '<b>Vroem!</b>W gas, S brake, A/D steer. Space hops, hold it to drift. F to get out.',
       5,
@@ -381,6 +393,9 @@ export class Game {
     this.sky.follow(cameraRig.camera);
     this.proximity.update();
     player.updatePhysics(dt);
+    // set off walking (or driving): fold the info card down so it doesn't hide the world
+    if (player.walking && !this.wasWalking) this.cards.collapse();
+    this.wasWalking = player.walking;
     this.car.follow(player);
     cameraRig.setSpeedFeel(this.car.driving ? this.car.pace : 0, dt);
     this.hint.update(dt, player.walking);
