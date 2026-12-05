@@ -92,3 +92,15 @@
 .fries .npc p { margin: 0 0 .4em; }
 .world-ready:not(.plain) .fries { display: none; }
 
+
+/* Instagram and TikTok stickers on the contact card */
+.card .follow { margin: 14px 0 8px; font-size: .95rem; }
+.card .socials { display: flex; flex-wrap: wrap; gap: 10px; }
+.card .social {
+  display: inline-flex; align-items: center; gap: 6px; font-weight: 900; color: var(--delft); text-decoration: none;
+  background: var(--porcelain); border: 3px solid var(--ink); border-radius: 999px; padding: 3px 14px 3px 8px;
+  box-shadow: 3px 3px 0 var(--ink); transition: transform .15s, box-shadow .15s;
+}
+.card .social svg { width: 22px; height: 22px; }
+.card .social:hover { transform: translate(-2px, -2px) rotate(-2deg); box-shadow: 5px 5px 0 var(--ink); }
+@media (prefers-reduced-motion: reduce) { .card .social:hover { transform: none; } }
