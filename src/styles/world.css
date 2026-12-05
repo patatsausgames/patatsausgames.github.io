@@ -72,8 +72,6 @@ body.world-ready:not(.plain) {
   .brand > span { display: none; }
   .brand img { width: 38px; height: 38px; }
   .bar { padding: 12px; gap: 10px; }
-  nav { flex-wrap: nowrap; overflow-x: auto; gap: 4px; justify-content: flex-start; }
-  nav button { font-size: .82rem; padding: 4px 10px; white-space: nowrap; }
   .long { display: none; } .short { display: inline; }
   .world-ready:not(.plain) #hint { top: 62px; font-size: .85rem; padding: 8px 40px 8px 14px; }
   .gold-label, .q-label { display: none; }

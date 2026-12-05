@@ -4,6 +4,7 @@ import { prefersReducedMotion, readDebugParams } from './platform/environment';
 import { browserStore } from './platform/storage';
 import { createStage } from './render/stage';
 import { abortBoot, enterWorldMode, setupTextModeToggle } from './ui/boot';
+import { setupMenu } from './ui/menu';
 
 declare global {
   interface Window {
@@ -13,6 +14,7 @@ declare global {
 }
 
 setupTextModeToggle();
+setupMenu();
 
 const canvas = document.getElementById('world');
 try {

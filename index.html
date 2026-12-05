@@ -45,12 +45,13 @@
     <button type="button" class="quests-btn" id="quests-btn" aria-expanded="false" aria-controls="quest-log"><span class="q-label">Quests </span><b>0/4</b></button>
     <button type="button" class="car-btn" id="car-btn" hidden aria-pressed="false" title="Drive the Patatbak (F)"><svg viewBox="0 0 32 20" aria-hidden="true"><path d="M3 6h26l-3 8H6z" fill="#F6F7FB" stroke="#1b1d2e" stroke-width="1.8" stroke-linejoin="round"/><path d="M9 6l1-5M13 6l0-5.5M17 6l1-5M21 6l2-4.5" stroke="#F2D06B" stroke-width="2.4" stroke-linecap="round"/><circle cx="9" cy="16" r="3" fill="#2b2d36"/><circle cx="23" cy="16" r="3" fill="#2b2d36"/></svg><span class="car-label">Patatbak</span></button>
     <div class="quest-log" id="quest-log"></div></div>
-  <nav aria-label="Places in the world">
+  <button type="button" class="menu-btn" id="menu-btn" aria-expanded="false" aria-controls="places"><span class="burger" aria-hidden="true"><i></i><i></i><i></i></span>Menu</button>
+  <nav id="places" aria-label="Places in the world">
     <button type="button" data-go="welcome">Welcome</button>
     <button type="button" data-go="studio">Studio</button>
     <button type="button" data-go="game"><span class="long">First game</span><span class="short">Game</span></button>
     <button type="button" data-go="contact">Contact</button>
-    <button type="button" id="help" aria-label="Show or hide the controls">?</button>
+    <button type="button" id="help" aria-label="Show or hide the controls"><span aria-hidden="true">?</span><span class="menu-only"> Controls</span></button>
     <button type="button" class="toggle" id="toggle"><span class="long">Read as text</span><span class="short">Text</span></button>
   </nav>
 </div>

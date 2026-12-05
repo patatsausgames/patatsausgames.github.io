@@ -17,3 +17,33 @@ nav button:hover { background: var(--porcelain); }
 nav button[aria-current="true"] { background: var(--sauce); }
 nav .toggle { border-style: dashed; }
 
+
+/* ---------- phones: the places sit behind a Menu button instead of a sideways-scrolling row ---------- */
+.menu-btn, .menu-only { display: none; }
+@media (max-width: 720px) {
+  .menu-btn {
+    display: inline-flex; align-items: center; gap: 7px; margin-left: auto;
+    font: inherit; font-weight: 900; font-size: .88rem; color: var(--delft);
+    background: var(--porcelain); border: 3px solid var(--ink); border-radius: 999px; padding: 4px 12px 4px 10px;
+    box-shadow: 3px 3px 0 var(--ink); cursor: pointer;
+  }
+  .menu-btn[aria-expanded="true"] { background: var(--sauce); }
+  .burger { display: grid; gap: 3px; }
+  .burger i { display: block; width: 14px; height: 2.5px; border-radius: 2px; background: var(--delft); }
+
+  nav {
+    display: none; position: fixed; top: 60px; right: 10px; z-index: 6; min-width: 200px;
+    flex-direction: column; align-items: stretch; gap: 6px; overflow: visible;
+    background: var(--porcelain); border: 3px solid var(--ink); border-radius: 16px; box-shadow: 5px 5px 0 var(--ink); padding: 10px;
+  }
+  .bar.menu-open nav { display: flex; animation: menu-in .18s ease-out; }
+  nav button { text-align: left; font-size: .95rem; padding: 8px 14px; }
+  nav .long, .menu-only { display: inline; }
+  nav .short { display: none; }
+  .plain .bar { position: relative; }
+  /* above the controls hint and the cards while it's open */
+  .world-ready:not(.plain) .bar.menu-open { z-index: 7; }
+  .plain #help { display: none; }
+}
+@keyframes menu-in { from { opacity: 0; transform: translateY(-6px); } }
+@media (prefers-reduced-motion: reduce) { .bar.menu-open nav { animation: none; } }
