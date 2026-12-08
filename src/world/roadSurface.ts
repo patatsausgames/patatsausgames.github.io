@@ -5,6 +5,7 @@ import { toon } from '../render/materials';
 import { noOutline } from '../render/outlines';
 import type { WorldContext } from './context';
 import { ROAD_HALF_WIDTH, type Road } from './roads';
+import { markStatic } from '../render/staticBatch';
 
 const KERB = 0xd8d1bd;
 const ASPHALT = 0x5b6070;
@@ -26,13 +27,13 @@ export function buildRoadSurface({ scene, terrain, roads }: WorldContext): void 
   for (const road of roads.roads) {
     // a stretch is drawn unless the bridge deck or water takes over
     const drawn = road.samples.map((s) => !terrain.bridgeAt(s.dir) && !terrain.isWater(s.dir));
-    scene.add(strip(road, drawn, KERB_WIDTH, 0.05, kerb, terrain));
-    scene.add(strip(road, drawn, ASPHALT_WIDTH, 0.06, asphalt, terrain));
+    scene.add(markStatic(strip(road, drawn, KERB_WIDTH, 0.05, kerb, terrain)));
+    scene.add(markStatic(strip(road, drawn, ASPHALT_WIDTH, 0.06, asphalt, terrain)));
     // dashes: two samples on, two off, and none where another road joins
     const dashed = road.samples.map(
       (s, i) => drawn[i]! && i % 4 < 2 && roads.distance(s.dir, road) > ROAD_HALF_WIDTH * 2.2,
     );
-    scene.add(strip(road, dashed, DASH_WIDTH, 0.07, paint, terrain, true));
+    scene.add(markStatic(strip(road, dashed, DASH_WIDTH, 0.07, paint, terrain, true)));
   }
 }
 

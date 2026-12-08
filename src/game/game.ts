@@ -15,6 +15,8 @@ import { DEG, latLon, sph } from '../math/sphere';
 import type { DebugParams } from '../platform/environment';
 import type { KeyValueStore } from '../platform/storage';
 import { outlineWorld } from '../render/outlineWorld';
+import { ResolutionGovernor } from '../render/resolution';
+import { batchStatic } from '../render/staticBatch';
 import type { Stage } from '../render/stage';
 import { DayNight } from '../sky/dayNight';
 import { SkyScenery } from '../sky/skyScenery';
@@ -70,6 +72,7 @@ export class Game {
   private readonly marker: ClickMarker;
   private readonly car: Patatbak;
   private readonly birds: Birds;
+  private readonly resolution: ResolutionGovernor;
   /** Who you can bump into: the locals and the animals, plus the Patatbak when it's parked. */
   private bodies: readonly Body[] = [];
   private bodiesWithCar: readonly Body[] = [];
@@ -130,6 +133,8 @@ export class Game {
 
     outlineWorld(scene, [this.world.planet, this.sky.dome]);
     outlinePlanet(this.world.planet);
+    batchStatic(scene);
+    this.resolution = new ResolutionGovernor(stage.renderer, this.touchScreen, debug.shot === null && !debug.cam);
     this.birds = new Birds(scene);
 
     // camera, light, time of day
@@ -367,6 +372,7 @@ export class Game {
   private readonly frame = (): void => {
     requestAnimationFrame(this.frame);
     this.timer.update();
+    this.resolution.update(this.timer.getDelta());
     const dt = Math.min(this.timer.getDelta(), 0.1);
     const time = this.timer.getElapsed();
     this.update(dt, time);
@@ -398,7 +404,13 @@ export class Game {
       talking: chat.partner,
       markFor: (npc) => this.quests.markFor(npc.name),
     });
-    cameraRig.follow(dt, player.pivot.quaternion, chat.partner !== null, player.cameraYaw, this.car.driving);
+    cameraRig.follow(
+      dt,
+      player.pivot.quaternion,
+      chat.partner !== null,
+      player.cameraYaw,
+      this.car.driving ? this.car.slide : null,
+    );
     this.sky.follow(cameraRig.camera);
     this.proximity.update();
     player.updatePhysics(dt);

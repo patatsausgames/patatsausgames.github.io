@@ -30,6 +30,7 @@ const POPLAR_GREENS = [0x4f7f58, 0x5e8f4e, 0x6b9a52, 0x587f45];
 
 /** How far from the centre line roadside things stand (radians): just off the kerb. */
 const ROADSIDE = ROAD_HALF_WIDTH + 0.042;
+const POPLAR_SIDE = ROADSIDE + 0.045;
 
 interface Spot {
   dir: Vector3;
@@ -47,6 +48,7 @@ function spotsAlong(
   side: number | 'alternate',
   from = 0,
   to = 1,
+  offset = ROADSIDE,
 ): Spot[] {
   const out: Spot[] = [];
   const step = Math.max(1, Math.round(spacing / 0.02));
@@ -59,8 +61,8 @@ function spotsAlong(
     across.crossVectors(sample.dir, sample.along).normalize();
     const dir = sample.dir
       .clone()
-      .multiplyScalar(Math.cos(ROADSIDE))
-      .addScaledVector(across, s * Math.sin(ROADSIDE))
+      .multiplyScalar(Math.cos(offset))
+      .addScaledVector(across, s * Math.sin(offset))
       .normalize();
     if (isClear(ctx, dir)) out.push({ dir, along: sample.along, side: s });
   }
@@ -178,9 +180,10 @@ export function buildRoadside(ctx: WorldContext): void {
   // poplars: the long northern avenue, and both bridge roads
   const poplars = poplarKit();
   const avenues = [
-    ...spotsAlong(ctx, byName('north ring'), 0.2, 1),
-    ...spotsAlong(ctx, byName('east bridge road'), 0.2, 'alternate', 0.1, 0.9),
-    ...spotsAlong(ctx, byName('west bridge road'), 0.2, 'alternate', 0.1, 0.9),
+    // a little further back than the lamps, so they don't flash past right next to the camera
+    ...spotsAlong(ctx, byName('north ring'), 0.2, 1, 0, 1, POPLAR_SIDE),
+    ...spotsAlong(ctx, byName('east bridge road'), 0.2, 'alternate', 0.1, 0.9, POPLAR_SIDE),
+    ...spotsAlong(ctx, byName('west bridge road'), 0.2, 'alternate', 0.1, 0.9, POPLAR_SIDE),
   ];
   for (const spot of avenues) {
     placer.place(holder, spot.dir, { yaw: rand() * 6 });

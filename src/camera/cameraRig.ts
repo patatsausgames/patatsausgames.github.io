@@ -24,6 +24,9 @@ export class CameraRig {
   private readonly final = new Vector3(0, R + 4.4, 7.6);
   private intro: number;
   private chatSwing = 0;
+  /** While driving: how far the camera trails the car's turns (radians). */
+  private yawLag = 0;
+  private lastYaw = 0;
   private readonly goal = new Quaternion();
   private readonly swing = new Quaternion();
   private readonly lag = new Quaternion();
@@ -63,11 +66,11 @@ export class CameraRig {
     this.camera.updateProjectionMatrix();
   }
 
-  /** Widen the view a little at speed (0..1), for a sense of going fast in the Patatbak. */
+  /** Widen the view a touch at speed (0..1), for a sense of going fast; kept small and slow so it doesn't pump. */
   setSpeedFeel(pace: number, dt: number): void {
-    const fov = 50 + pace * 6;
+    const fov = 50 + pace * 2.5;
     if (Math.abs(fov - this.camera.fov) < 0.01) return;
-    this.camera.fov += (fov - this.camera.fov) * (1 - Math.pow(0.05, dt));
+    this.camera.fov += (fov - this.camera.fov) * (1 - Math.pow(0.3, dt));
     this.camera.updateProjectionMatrix();
   }
 
@@ -91,13 +94,22 @@ export class CameraRig {
 
   /**
    * Follow the player's pivot, swinging aside during a chat. `cameraYaw` is how far the player turned
-   * the camera; `tight` follows more closely (when driving).
+   * the camera. `driving` is the car's slide angle while in the Patatbak, or null on foot.
    */
-  follow(dt: number, pivot: Quaternion, chatting: boolean, cameraYaw: number, tight = false): void {
+  follow(dt: number, pivot: Quaternion, chatting: boolean, cameraYaw: number, driving: number | null = null): void {
     this.chatSwing += ((chatting ? CHAT_SWING : 0) - this.chatSwing) * (1 - Math.pow(0.05, dt));
-    this.goal.copy(pivot).multiply(this.swing.setFromAxisAngle(UP, this.chatSwing));
-    // a car is fast: follow it more closely than a walking fry
-    this.rig.quaternion.slerp(this.goal, 1 - Math.pow(tight ? 0.00005 : 0.002, dt));
+
+    // in the car, the camera doesn't whip round with every steer and drift: it soaks up the turn and
+    // eases after it, settling to look along where the car is really going (in a drift, not where it points)
+    const turned = cameraYaw - this.lastYaw;
+    this.lastYaw = cameraYaw;
+    if (driving !== null) this.yawLag = Math.max(-0.4, Math.min(0.4, this.yawLag - turned));
+    const settle = driving !== null ? driving * 0.5 : 0;
+    this.yawLag += (settle - this.yawLag) * (1 - Math.pow(driving !== null ? 0.025 : 0.0005, dt));
+
+    this.goal.copy(pivot).multiply(this.swing.setFromAxisAngle(UP, this.chatSwing + this.yawLag));
+    // a car is fast: keep up with where it is more closely than with a walking fry
+    this.rig.quaternion.slerp(this.goal, 1 - Math.pow(driving !== null ? 0.00005 : 0.002, dt));
 
     // the rig lags the pivot a little; compensate so the sun doesn't wobble while turning
     this.lag.copy(this.rig.quaternion).invert().multiply(pivot);

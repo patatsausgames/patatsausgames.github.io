@@ -11,6 +11,7 @@ import { mergePieces, PropKit } from '../render/instanced';
 import { glow, solid, toon } from '../render/materials';
 import { noOutline } from '../render/outlines';
 import type { WorldContext } from './context';
+import { markStatic } from '../render/staticBatch';
 
 const C = COLORS;
 const R = PLANET_RADIUS;
@@ -129,7 +130,7 @@ export function buildHamlet(ctx: WorldContext): Hamlet {
   const { scene, placer, map, rand } = ctx;
   const house = (model: Group, lat: number, lon: number, faceLat: number, faceLon: number, radius = 0.72) => {
     const dir = sph(lat, lon);
-    scene.add(placer.place(model, dir, { face: sph(faceLat, faceLon) }));
+    scene.add(markStatic(placer.place(model, dir, { face: sph(faceLat, faceLon) })));
     map.addObstacle(dir.clone().multiplyScalar(R), radius);
   };
 

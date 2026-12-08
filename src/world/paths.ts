@@ -6,6 +6,7 @@ import type { NavGraph } from '../nav/navGraph';
 import { toon } from '../render/materials';
 import { noOutline } from '../render/outlines';
 import type { WorldContext } from './context';
+import { markStatic } from '../render/staticBatch';
 
 const PATH_EDGE = 0xb8a57a;
 
@@ -50,7 +51,7 @@ export function buildPaths({ scene, terrain, map }: WorldContext, nav: NavGraph)
       [0.95, 0.03, edge],
       [0.7, 0.045, sand],
     ] as [number, number, MeshToonMaterial][]) {
-      scene.add(ribbon(points, width, lift, material, terrain));
+      scene.add(markStatic(ribbon(points, width, lift, material, terrain)));
     }
   }
   return samples;

@@ -49,6 +49,9 @@ A few things worth knowing:
   everything placed later can keep off the asphalt. The Patatbak is faster on it, and the locals don't loiter there.
 - **Repeated props are instanced.** Lamps, poplars, reeds, fence posts and the woods use `render/instanced.ts`:
   one draw call per part (plus one for its outline), however many there are.
+- **Static scenery is merged.** Things that never move and aren't clickable are marked with `markStatic`
+  and merged into one mesh per material after the outlines go on (`render/staticBatch.ts`). On slow devices
+  `render/resolution.ts` lowers the render resolution until the frame rate holds.
 - **Content lives in the page.** The info cards and the locals' everyday chatter are in `index.html`
   (which is also the complete text version of the site), so they can change without touching code.
   Quest texts are in `game/questData.ts`.

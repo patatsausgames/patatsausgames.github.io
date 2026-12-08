@@ -7,6 +7,7 @@ import { glow, solid } from '../render/materials';
 import { noOutline } from '../render/outlines';
 import type { WorldContext } from './context';
 import { pineModel, sakuraModel, type Trees } from './trees';
+import { markStatic } from '../render/staticBatch';
 
 const C = COLORS;
 
@@ -34,7 +35,7 @@ export function buildCanalHouses({ scene, placer, map }: WorldContext): void {
   ];
   for (const [lat, lon, color, door, height] of houses) {
     const dir = sph(lat, lon);
-    scene.add(placer.place(canalHouse(color, door, height), dir));
+    scene.add(markStatic(placer.place(canalHouse(color, door, height), dir)));
     map.addObstacle(dir.clone().multiplyScalar(PLANET_RADIUS), 0.7);
   }
 }
@@ -81,7 +82,7 @@ export function buildLanterns({ scene, placer, map }: WorldContext): void {
     [64, 192],
     [30, 70],
   ] as const) {
-    scene.add(placer.place(stoneLantern(), sph(lat, lon)));
+    scene.add(markStatic(placer.place(stoneLantern(), sph(lat, lon))));
     map.addObstacle(sph(lat, lon).multiplyScalar(PLANET_RADIUS), 0.3);
   }
 }

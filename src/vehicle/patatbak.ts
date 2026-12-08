@@ -183,9 +183,11 @@ export class Patatbak implements Body {
     this.speed = Math.min(ROAD_TOP_SPEED + BOOST_MAX, Math.max(-REVERSE_SPEED, this.speed));
 
     // steering turns the car; the momentum follows as the tyres grip
-    this.steer += (input.steer - this.steer) * (1 - Math.pow(0.001, dt));
-    const pace = Math.min(1, Math.abs(this.speed) / 3) * Math.sign(this.speed);
-    const yaw = this.steer * STEER_RATE * pace * (input.handbrake ? 1.35 : 1) * dt;
+    // buttons and keys are all-or-nothing, so steering eases in, and turns less sharply the faster you go
+    this.steer += (input.steer - this.steer) * (1 - Math.pow(0.02, dt));
+    const fast = Math.min(1, Math.abs(this.speed) / ROAD_TOP_SPEED);
+    const pace = Math.min(1, Math.abs(this.speed) / 3) * (1 - 0.35 * fast) * Math.sign(this.speed);
+    const yaw = this.steer * STEER_RATE * pace * (input.handbrake ? 1.2 : 1) * dt;
     player.yawCamera(yaw);
     player.face = 0;
     const cornering = Math.min(1, Math.max(0, (Math.abs(this.steer) * Math.abs(this.speed)) / TOP_SPEED - 0.6) / 0.4);
@@ -286,6 +288,11 @@ export class Patatbak implements Body {
     if (this.driving) this.pivot.quaternion.copy(player.pivot.quaternion);
     this.model.root.position.y =
       R + (this.driving ? player.height : this.ground.heightAt(this.position(this.tmp.world)));
+  }
+
+  /** Which way the car is actually moving, relative to where it points (radians, + = sliding left). */
+  get slide(): number {
+    return this.slip;
   }
 
   /** How fast we're going, 0..1, for the HUD. */

@@ -16,6 +16,7 @@ import { paint, solid, toon } from '../render/materials';
 import type { WorldContext } from './context';
 import { ROAD_HALF_WIDTH } from './roads';
 import { pineModel, sakuraModel, type Trees } from './trees';
+import { markStatic } from '../render/staticBatch';
 
 const nearPath = (paths: Vector3[], dir: Vector3, distance: number) => paths.some((p) => p.angleTo(dir) < distance);
 
@@ -30,7 +31,7 @@ export function scatterBushes({ scene, rand, placer, map, terrain, roads }: Worl
     bush.position.y = 0.2;
     const g = new Group();
     g.add(bush);
-    scene.add(placer.place(g, dir, { yaw: rand() * 6 }));
+    scene.add(markStatic(placer.place(g, dir, { yaw: rand() * 6 })));
   }
 }
 

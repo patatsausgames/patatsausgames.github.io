@@ -6,6 +6,7 @@ import { randomDirection, sph } from '../math/sphere';
 import { solid } from '../render/materials';
 import { noOutline } from '../render/outlines';
 import type { WorldContext } from './context';
+import { markStatic } from '../render/staticBatch';
 
 const R = PLANET_RADIUS;
 const HAY = 0xe2c065;
@@ -55,14 +56,14 @@ export function buildProps(ctx: WorldContext): JumpSpots {
     [sph(12.3, 175.8), 0.6, 1.0],
   ];
   for (const [dir, size, height] of crates) {
-    scene.add(placer.place(crate(size, height), dir, { yaw: 0.3 }));
+    scene.add(markStatic(placer.place(crate(size, height), dir, { yaw: 0.3 })));
     ground.addPlatform({ dir, radius: (size * 0.62) / R, top: height + ground.heightAt(dir) });
   }
 
   // round hay bales by the windmill
   const bales = [sph(6, 248), sph(4, 263)];
   bales.forEach((dir, i) => {
-    scene.add(placer.place(hayBale(), dir, { yaw: i * 1.2 }));
+    scene.add(markStatic(placer.place(hayBale(), dir, { yaw: i * 1.2 })));
     ground.addPlatform({ dir, radius: 0.42 / R, top: 0.72 + ground.heightAt(dir) });
   });
 
@@ -88,7 +89,7 @@ function scatterRocks({ scene, placer, ground, terrain, map, roads }: WorldConte
     const g = new Group();
     g.add(rock);
     placer.place(g, dir, { yaw: rand() * 6 });
-    scene.add(g);
+    scene.add(markStatic(g));
     ground.addPlatform({ dir, radius: (r * 0.9) / R, top: r * 0.35 + r * 0.75 * 0.85 + ground.heightAt(dir) });
     made++;
   }

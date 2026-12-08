@@ -16,6 +16,7 @@ import { solid, toon } from '../render/materials';
 import { noOutline } from '../render/outlines';
 import type { WorldContext } from './context';
 import { BRIDGE_ARCH, WATER_LEVEL } from './terrain';
+import { markStatic } from '../render/staticBatch';
 
 const R = PLANET_RADIUS;
 const C = COLORS;
@@ -90,7 +91,7 @@ export function buildBridges({ scene, terrain, placer }: WorldContext): void {
       }
     }
     placer.place(g, b.dir, { onGround: false });
-    scene.add(g);
+    scene.add(markStatic(g));
   }
 }
 
@@ -120,7 +121,7 @@ export function buildSteppingStones({ scene, terrain, placer, ground }: WorldCon
     const dir = acrossRiver(terrain, STONE_LON, offset);
     const stone = solid(new CylinderGeometry(0.2, 0.26, 0.5, 9), C.stone);
     placer.place(stone, dir, { onGround: false, lift: top - 0.25 });
-    scene.add(stone);
+    scene.add(markStatic(stone));
     ground.addPlatform({ dir, radius: 0.21 / R, top });
     return dir;
   });
