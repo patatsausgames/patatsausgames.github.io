@@ -22,7 +22,7 @@ import { fryModel } from './fryModel';
 import type { Body, MovementRules } from './movementRules';
 
 const R = PLANET_RADIUS;
-const HOMES = [sph(58, 120), sph(40, 232), sph(30, 40), sph(5, 175), sph(-8, 318), sph(-48, 100)];
+const HOMES = [sph(58, 120), sph(30, 236), sph(18, 42), sph(5, 175), sph(-8, 318), sph(-48, 100)];
 const WALK_SPEED = 0.9;
 const BUBBLE_HEIGHT = 1.75;
 

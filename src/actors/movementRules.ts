@@ -42,10 +42,11 @@ export class MovementRules {
     return false;
   }
 
-  /** The locals stay on land and walk around everything. */
+  /** The locals stay on land, walk around everything and keep off the roads (they may walk off one). */
   blocksNpc(prev: Vector3, next: Vector3, self: Body, tmp: Vector3): boolean {
     if (this.map.hitsObstacle(prev, next)) return true;
     if (this.bumpsIntoSomeone(prev, next, self, tmp)) return true;
+    if (this.map.roads.isOnRoad(next, 0.02) && !this.map.roads.isOnRoad(prev, 0.02)) return true;
     return this.ground.isWater(next) || this.ground.platformAt(next) !== null;
   }
 

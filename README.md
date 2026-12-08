@@ -25,7 +25,7 @@ loop. Every other module does one job and gets what it needs passed in.
 | Folder | What's in it |
 | --- | --- |
 | `math/` | Seeded random numbers and geometry on the sphere (directions, bearings, great circles) |
-| `world/` | The planet: terrain and river, what you can stand on, landmarks, trees, paths, greenery, props |
+| `world/` | The planet: terrain and river, roads, what you can stand on, landmarks, the hamlet, trees and woods, paths, greenery, props, the sheep meadow, birds |
 | `nav/` | Route finding: a net of points over the planet, A\*, and string pulling |
 | `actors/` | The player fry, the locals and the rules for who may step where |
 | `vehicle/` | The Patatbak drift car and its tyre smoke |
@@ -34,7 +34,7 @@ loop. Every other module does one job and gets what it needs passed in.
 | `camera/` | The camera rig, the intro swoop and the sun that rides along |
 | `input/` | Keyboard and pointer controls |
 | `ui/` | The page around the world: info cards, chat bubble, quest log, toasts, hints |
-| `render/` | Cel-shaded materials, ink outlines and canvas-drawn textures |
+| `render/` | Cel-shaded materials, ink outlines, instanced props and canvas-drawn textures |
 | `platform/` | Browser facts and saving to localStorage |
 | `content/` | Reads the locals' names and lines from `index.html` |
 
@@ -45,6 +45,10 @@ A few things worth knowing:
 - **The world is seeded.** Every builder draws from one seeded random stream in a fixed order
   (`world/buildWorld.ts`), so every visitor sees the same planet and screenshots can be compared
   between builds.
+- **Roads come first.** `world/roads.ts` is pure maths (smooth centre lines through hand-picked points), so
+  everything placed later can keep off the asphalt. The Patatbak is faster on it, and the locals don't loiter there.
+- **Repeated props are instanced.** Lamps, poplars, reeds, fence posts and the woods use `render/instanced.ts`:
+  one draw call per part (plus one for its outline), however many there are.
 - **Content lives in the page.** The info cards and the locals' everyday chatter are in `index.html`
   (which is also the complete text version of the site), so they can change without touching code.
   Quest texts are in `game/questData.ts`.

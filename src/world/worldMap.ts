@@ -6,6 +6,7 @@ import type { Object3D, Vector3 } from 'three';
 import { PLANET_RADIUS } from '../config';
 import type { Ground } from './ground';
 import { type LandmarkKey, tagInteraction } from './interactions';
+import type { Roads } from './roads';
 
 export interface Obstacle {
   dir: Vector3;
@@ -32,7 +33,11 @@ export class WorldMap {
   readonly landmarks: Landmark[] = [];
   readonly clickables: Object3D[] = [];
 
-  constructor(private readonly ground: Ground) {}
+  constructor(
+    private readonly ground: Ground,
+    /** Cars drive faster here, and the locals don't loiter on it. */
+    readonly roads: Roads,
+  ) {}
 
   /** Something solid at world position `worldPos` with radius `radius` (world units). */
   addObstacle(worldPos: Vector3, radius: number): void {

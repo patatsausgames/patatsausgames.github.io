@@ -1,8 +1,10 @@
 /** Cel-shaded materials: three hard light steps, like Jet Set Radio. */
 import {
+  AdditiveBlending,
   type BufferGeometry,
   DataTexture,
   Mesh,
+  MeshBasicMaterial,
   MeshToonMaterial,
   type MeshToonMaterialParameters,
   NearestFilter,
@@ -45,4 +47,15 @@ export function solid(geometry: BufferGeometry, color: number, extra?: MeshToonM
 export const glow = {
   lantern: toon({ color: COLORS.cream, emissive: 0xffd58a, emissiveIntensity: 0.6 }),
   window: toon({ color: COLORS.window, emissive: 0xffc96a, emissiveIntensity: 0 }),
+  /** The pool of light under a street lamp: invisible by day. */
+  pool: new MeshBasicMaterial({
+    color: 0xffd58a,
+    transparent: true,
+    opacity: 0,
+    blending: AdditiveBlending,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -6,
+    polygonOffsetUnits: -6,
+  }),
 };

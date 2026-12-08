@@ -3,7 +3,7 @@
  * runs the frame loop. Each part does one job; this file only connects them.
  */
 import { type Object3D, Timer, Vector3 } from 'three';
-import { MovementRules } from '../actors/movementRules';
+import { type Body, MovementRules } from '../actors/movementRules';
 import { NpcCrowd } from '../actors/npc';
 import { Player, type PlayerSurroundings } from '../actors/player';
 import { CameraRig } from '../camera/cameraRig';
@@ -11,7 +11,7 @@ import { readNpcDefinitions } from '../content/npcContent';
 import { Keyboard } from '../input/keyboard';
 import { CameraDrag } from '../input/cameraDrag';
 import { Pointer } from '../input/pointer';
-import { sph } from '../math/sphere';
+import { DEG, latLon, sph } from '../math/sphere';
 import type { DebugParams } from '../platform/environment';
 import type { KeyValueStore } from '../platform/storage';
 import { outlineWorld } from '../render/outlineWorld';
@@ -28,6 +28,7 @@ import { Toast } from '../ui/toast';
 import { buildWorld, type World } from '../world/buildWorld';
 import { ClickMarker } from '../world/clickMarker';
 import type { Interaction, LandmarkKey } from '../world/interactions';
+import { Birds } from '../world/birds';
 import { Petals } from '../world/petals';
 import { outlinePlanet } from '../world/planet';
 import { WindmillSails } from '../world/windmill';
@@ -68,6 +69,10 @@ export class Game {
   private readonly bottle: SauceBottle;
   private readonly marker: ClickMarker;
   private readonly car: Patatbak;
+  private readonly birds: Birds;
+  /** Who you can bump into: the locals and the animals, plus the Patatbak when it's parked. */
+  private bodies: readonly Body[] = [];
+  private bodiesWithCar: readonly Body[] = [];
   private readonly smoke: TyreSmoke;
   private readonly carButton: CarButton;
   private readonly chat: Conversation;
@@ -98,13 +103,15 @@ export class Game {
 
     // the player and the locals (who need each other to keep their distance)
     // (a parked Patatbak is in the way too)
+    // (as are the sheep and cows, and a parked Patatbak)
     const rules = new MovementRules(ctx.map, ctx.ground, () =>
-      this.car?.unlocked && !this.car.driving ? [...this.crowd.npcs, this.car] : this.crowd.npcs,
+      this.car?.unlocked && !this.car.driving ? this.bodiesWithCar : this.bodies,
     );
     this.player = new Player(nav, rules, ctx.ground);
     scene.add(this.player.pivot);
     ctx.map.addClickable(this.player.avatar);
     this.crowd = new NpcCrowd(scene, ctx.map, readNpcDefinitions(document), ctx.rand, ctx.ground, rules, reduceMotion);
+    this.bodies = [...this.crowd.npcs, ...this.world.herd.animals];
 
     // the things to find and do
     this.quests = new QuestBook(
@@ -123,6 +130,7 @@ export class Game {
 
     outlineWorld(scene, [this.world.planet, this.sky.dome]);
     outlinePlanet(this.world.planet);
+    this.birds = new Birds(scene);
 
     // camera, light, time of day
     this.cameraRig = new CameraRig(scene, debug, reduceMotion);
@@ -142,6 +150,7 @@ export class Game {
     // the reward for finding every golden fry
     this.smoke = new TyreSmoke(scene);
     this.car = new Patatbak(scene, ctx.map, rules, ctx.ground, this.smoke);
+    this.bodiesWithCar = [...this.bodies, this.car];
     this.carButton = new CarButton(() => this.toggleCar());
     if (this.gold.allFound) this.unlockCar();
 
@@ -434,6 +443,8 @@ export class Game {
         panel.rotation.x = Math.sin(time * 1.4 + i) * 0.05;
       });
       this.petals?.update(dt, time);
+      world.herd.update(dt, here);
+      this.birds.update(dt, time);
     }
     this.marker.update(dt);
   }
@@ -445,6 +456,7 @@ export class Game {
       pivot: this.player.pivot,
       goTo: (key: LandmarkKey) => this.goTo(key),
       walkTo: (dir: Vector3) => this.player.walkTo(dir),
+      route: (from: Vector3, to: Vector3) => this.world.nav.findRoute(from, to).map((p) => p.dir),
       walkToNpc: (i: number) => this.interact({ kind: 'npc', index: i }),
       jump: () => this.player.jump(),
       state: () => ({ ph: this.player.height, grounded: this.player.grounded, face: this.player.face }),
@@ -461,6 +473,18 @@ export class Game {
         at: this.car.position(),
       }),
       toggleCar: () => this.toggleCar(),
+      renderInfo: () => ({ ...this.options.stage.renderer.info.render }),
+      /** Everything solid, as [lat, lon, radius] in degrees, for drawing a map of the planet. */
+      mapDump: () => {
+        const deg = (d: Vector3, r: number) => [...latLon(d).map((a) => a / DEG), r / DEG];
+        const { map, ground } = this.world.ctx;
+        return {
+          obstacles: map.obstacles.map((o) => deg(o.dir, o.radius)),
+          platforms: ground.platforms.map((p) => deg(p.dir, p.radius)),
+          paths: this.world.paths.map((d) => deg(d, 0)),
+          npcs: this.crowd.npcs.map((n) => deg(n.position(new Vector3()), 0)),
+        };
+      },
       driveFrom: (lat: number, lon: number, heading: number) => {
         if (!this.car.unlocked) this.unlockCar();
         this.player.placeAt(lat, lon, heading);

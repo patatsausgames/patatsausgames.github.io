@@ -24,8 +24,9 @@ export interface DriveInput {
   handbrake: boolean;
 }
 
-/** Tuning, in world units, radians and seconds. */
-const TOP_SPEED = 7;
+/** Tuning, in world units, radians and seconds. Top speed is for the grass; the asphalt is faster. */
+const TOP_SPEED = 6.5;
+const ROAD_TOP_SPEED = 8.5;
 const REVERSE_SPEED = 2.5;
 const ACCELERATION = 5;
 const BRAKING = 9;
@@ -35,6 +36,8 @@ const STEER_RATE = 2.4;
 const GRIP = 9;
 const HANDBRAKE_GRIP = 1.2;
 const SLIDE_GRIP = 3;
+/** Bumping into something at an angle: try glancing off at these angles (radians) before stopping. */
+const GLANCE = [0.3, 0.65, 1.05, 1.4];
 /** Get in when this close (radians). */
 const BOARDING_DISTANCE = 0.14;
 
@@ -55,6 +58,7 @@ export class Patatbak implements Body {
   private slip = 0;
   private steer = 0;
   private smokeTimer = 0;
+  private readonly roads: WorldMap['roads'];
   private readonly tmp = {
     quat: new Quaternion(),
     prev: new Vector3(),
@@ -70,8 +74,10 @@ export class Patatbak implements Body {
     private readonly ground: Ground,
     private readonly smoke: TyreSmoke,
   ) {
+    this.roads = map.roads;
     this.model = patatbakModel();
-    this.model.root.scale.setScalar(1.25);
+    // small enough to squeeze between the trees, big enough for the fry at the wheel
+    this.model.root.scale.setScalar(0.95);
     this.model.root.position.y = R;
     this.pivot.add(this.model.root);
     addOutlines(this.model.root);
@@ -158,12 +164,16 @@ export class Patatbak implements Body {
 
   /** Drive the player's pivot. */
   drive(dt: number, input: DriveInput, player: Player): void {
-    // throttle, brake and reverse
+    // throttle, brake and reverse; the asphalt is faster, and leaving it the grass slows you down gently
     const before = this.speed;
-    if (input.throttle > 0) this.speed += (this.speed < 0 ? BRAKING : ACCELERATION) * dt;
-    else if (input.throttle < 0) this.speed -= (this.speed > 0 ? BRAKING : ACCELERATION * 0.6) * dt;
+    const top = this.roads.isOnRoad(player.position(this.tmp.world)) ? ROAD_TOP_SPEED : TOP_SPEED;
+    if (input.throttle > 0) {
+      if (this.speed < 0) this.speed += BRAKING * dt;
+      else if (this.speed < top) this.speed = Math.min(top, this.speed + ACCELERATION * dt);
+    } else if (input.throttle < 0) this.speed -= (this.speed > 0 ? BRAKING : ACCELERATION * 0.6) * dt;
     else this.speed -= Math.sign(this.speed) * Math.min(Math.abs(this.speed), COASTING_DRAG * dt);
-    this.speed = Math.min(TOP_SPEED, Math.max(-REVERSE_SPEED, this.speed));
+    if (this.speed > top) this.speed -= (this.speed - top) * 1.5 * dt;
+    this.speed = Math.min(ROAD_TOP_SPEED, Math.max(-REVERSE_SPEED, this.speed));
 
     // steering turns the car; the momentum follows as the tyres grip
     this.steer += (input.steer - this.steer) * (1 - Math.pow(0.001, dt));
@@ -182,20 +192,45 @@ export class Patatbak implements Body {
   }
 
   private move(dt: number, player: Player): void {
-    const { quat, prev, next, other } = this.tmp;
+    const { quat, prev } = this.tmp;
     player.position(prev);
     quat.copy(player.pivot.quaternion);
-    player.pivot.rotateY(this.slip);
-    player.pivot.rotateX((-this.speed * dt) / R);
-    player.pivot.rotateY(-this.slip);
-    player.position(next);
-    if (this.rules.blocksPlayer(prev, next, player, other)) {
-      // bonk: bounce back a little
-      player.pivot.quaternion.copy(quat);
-      this.speed *= -0.3;
-      this.slip *= 0.3;
-    }
+    const step = this.speed * dt;
+    if (!this.tryStep(player, this.slip, step)) this.glance(dt, player, step);
     player.walking = Math.abs(this.speed) > 0.2;
+  }
+
+  /**
+   * Something's in the way: slide along it instead of stopping dead. Try moving off at a growing
+   * angle (toward where you're steering first); the steeper the angle, the more speed it costs,
+   * and the car turns a little to follow the wall. Only a head-on hit bounces back.
+   */
+  private glance(dt: number, player: Player, step: number): void {
+    const sides = this.steer >= 0 ? [1, -1] : [-1, 1];
+    for (const angle of GLANCE) {
+      for (const side of sides) {
+        if (!this.tryStep(player, this.slip + side * angle, step * Math.cos(angle))) continue;
+        this.slip = wrapAngle(this.slip + side * angle * 0.5);
+        this.speed *= Math.max(0, 1 - (1 - Math.cos(angle)) * 8 * dt);
+        player.yawCamera(side * angle * 1.5 * dt * Math.sign(this.speed));
+        return;
+      }
+    }
+    this.speed *= -0.25;
+    this.slip *= 0.3;
+  }
+
+  /** Move the player's pivot `distance` along the direction `angle` (relative to the car); undo it if blocked. */
+  private tryStep(player: Player, angle: number, distance: number): boolean {
+    const { quat, prev, next, other } = this.tmp;
+    player.pivot.quaternion.copy(quat);
+    player.pivot.rotateY(angle);
+    player.pivot.rotateX(-distance / R);
+    player.pivot.rotateY(-angle);
+    player.position(next);
+    if (!this.rules.blocksPlayer(prev, next, player, other)) return true;
+    player.pivot.quaternion.copy(quat);
+    return false;
   }
 
   /** Follow the player while driving: lean into slides, steer and spin the wheels, puff smoke. */
@@ -224,6 +259,6 @@ export class Patatbak implements Body {
 
   /** How fast we're going, 0..1, for the HUD. */
   get pace(): number {
-    return Math.abs(this.speed) / TOP_SPEED;
+    return Math.abs(this.speed) / ROAD_TOP_SPEED;
   }
 }

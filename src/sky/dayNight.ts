@@ -109,6 +109,7 @@ export class DayNight {
     this.stars.opacity = Math.max(0, (night - 0.3) / 0.7);
     glow.lantern.emissiveIntensity = 0.5 + night * 2.2;
     glow.window.emissiveIntensity = Math.max(0, night - 0.2) * 1.4;
+    glow.pool.opacity = Math.max(0, night - 0.25) * 0.45;
     cloudMaterial.color
       .set(0xffffff)
       .lerp(this.tmpB.set(0xffc2a8), warm * 0.7)

@@ -71,13 +71,13 @@ export function buildProps(ctx: WorldContext): JumpSpots {
 }
 
 /** Low rocks you can hop onto, away from the river, buildings and each other. */
-function scatterRocks({ scene, placer, ground, terrain, map }: WorldContext): void {
+function scatterRocks({ scene, placer, ground, terrain, map, roads }: WorldContext): void {
   const rand = createRandom(11);
   let made = 0;
   let tries = 0;
   while (made < 10 && tries++ < 400) {
     const dir = randomDirection(rand);
-    if (terrain.riverDistance(dir) < 0.16 || terrain.bridgeAt(dir)) continue;
+    if (terrain.riverDistance(dir) < 0.16 || terrain.bridgeAt(dir) || roads.distance(dir) < 0.13) continue;
     if (map.obstacles.some((o) => dir.angleTo(o.dir) < o.radius + 0.15)) continue;
     if (ground.platforms.some((p) => dir.angleTo(p.dir) < p.radius + 0.15)) continue;
     if (terrain.nearFlatSpot(dir, 0.8)) continue;

@@ -14,15 +14,16 @@ import { createRandom } from '../math/random';
 import { randomDirection, sph } from '../math/sphere';
 import { paint, solid, toon } from '../render/materials';
 import type { WorldContext } from './context';
+import { ROAD_HALF_WIDTH } from './roads';
 import { pineModel, sakuraModel, type Trees } from './trees';
 
 const nearPath = (paths: Vector3[], dir: Vector3, distance: number) => paths.some((p) => p.angleTo(dir) < distance);
 
 /** Bushes scattered around, kept away from paths and landmarks. */
-export function scatterBushes({ scene, rand, placer, map, terrain }: WorldContext, paths: Vector3[]): void {
+export function scatterBushes({ scene, rand, placer, map, terrain, roads }: WorldContext, paths: Vector3[]): void {
   for (let i = 0; i < 60; i++) {
     const dir = randomDirection(rand);
-    if (nearPath(paths, dir, 0.12)) continue;
+    if (nearPath(paths, dir, 0.12) || roads.distance(dir) < 0.11) continue;
     if (map.obstacles.some((o) => o.dir.angleTo(dir) < o.radius + 0.12)) continue;
     if (!map.isFree(dir, 0.05) || terrain.riverDistance(dir) < 0.15) continue;
     const bush = solid(new IcosahedronGeometry(0.35 + rand() * 0.2, 0), rand() < 0.5 ? COLORS.pine2 : 0x6e9b58);
@@ -34,7 +35,7 @@ export function scatterBushes({ scene, rand, placer, map, terrain }: WorldContex
 }
 
 /** More trees in the emptier corners. */
-export function plantExtraTrees({ rand, map, terrain }: WorldContext, trees: Trees): void {
+export function plantExtraTrees({ rand, map, terrain, roads }: WorldContext, trees: Trees): void {
   const spots: [number, number, 'sakura' | 'pine'][] = [
     [-48, 60, 'sakura'],
     [-60, 320, 'sakura'],
@@ -48,14 +49,14 @@ export function plantExtraTrees({ rand, map, terrain }: WorldContext, trees: Tre
   ];
   for (const [lat, lon, kind] of spots) {
     const dir = sph(lat, lon);
-    if (!map.isFree(dir, 0.08) || terrain.riverDistance(dir) < 0.17) continue;
+    if (!map.isFree(dir, 0.08) || terrain.riverDistance(dir) < 0.17 || roads.distance(dir) < 0.12) continue;
     const scale = 0.9 + rand() * 0.3;
     trees.plant(kind === 'sakura' ? sakuraModel(scale) : pineModel(scale), dir, 0.42);
   }
 }
 
 /** Grass tufts (three blades each) and little flowers wherever the ground is free. Instanced: one draw call each. */
-export function growGrass({ scene, placer, map, terrain }: WorldContext, paths: Vector3[]): void {
+export function growGrass({ scene, placer, map, terrain, roads }: WorldContext, paths: Vector3[]): void {
   const blade = new ConeGeometry(0.045, 0.32, 3);
   blade.translate(0, 0.16, 0);
   const flower = new IcosahedronGeometry(0.06, 0);
@@ -68,7 +69,7 @@ export function growGrass({ scene, placer, map, terrain }: WorldContext, paths: 
     const dir = randomDirection(rand);
     if (terrain.riverDistance(dir) < 0.135 || terrain.bridgeAt(dir)) continue;
     if (!map.isFree(dir, 0.02)) continue;
-    if (nearPath(paths, dir, 0.06)) continue;
+    if (nearPath(paths, dir, 0.06) || roads.distance(dir) < ROAD_HALF_WIDTH + 0.015) continue;
     spots.push(dir);
   }
 

@@ -3,6 +3,7 @@ import type { Scene } from 'three';
 import type { Random } from '../math/random';
 import type { Ground } from './ground';
 import type { Placer } from './placement';
+import type { Roads } from './roads';
 import type { Terrain } from './terrain';
 import type { WorldMap } from './worldMap';
 
@@ -14,4 +15,5 @@ export interface WorldContext {
   ground: Ground;
   placer: Placer;
   map: WorldMap;
+  roads: Roads;
 }
