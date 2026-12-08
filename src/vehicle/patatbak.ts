@@ -35,6 +35,11 @@ const STEER_RATE = 2.4;
 /** How fast the momentum lines up with the car again: high is grippy, low is a slide. */
 const GRIP = 9;
 const HANDBRAKE_GRIP = 1.2;
+/** A drift never slides further sideways than this (radians), so it can't spin you round. */
+const MAX_DRIFT_ANGLE = 0.85;
+/** Drift at least this long (seconds) for a boost when you let go; longer drifts boost more, up to the cap. */
+const BOOST_AFTER = 0.5;
+const BOOST_MAX = 2.5;
 const SLIDE_GRIP = 3;
 /** Bumping into something at an angle: try glancing off at these angles (radians) before stopping. */
 const GLANCE = [0.3, 0.65, 1.05, 1.4];
@@ -58,6 +63,8 @@ export class Patatbak implements Body {
   private slip = 0;
   private steer = 0;
   private smokeTimer = 0;
+  /** How long the current drift has lasted (seconds). */
+  private drifting = 0;
   private readonly roads: WorldMap['roads'];
   private readonly tmp = {
     quat: new Quaternion(),
@@ -173,7 +180,7 @@ export class Patatbak implements Body {
     } else if (input.throttle < 0) this.speed -= (this.speed > 0 ? BRAKING : ACCELERATION * 0.6) * dt;
     else this.speed -= Math.sign(this.speed) * Math.min(Math.abs(this.speed), COASTING_DRAG * dt);
     if (this.speed > top) this.speed -= (this.speed - top) * 1.5 * dt;
-    this.speed = Math.min(ROAD_TOP_SPEED, Math.max(-REVERSE_SPEED, this.speed));
+    this.speed = Math.min(ROAD_TOP_SPEED + BOOST_MAX, Math.max(-REVERSE_SPEED, this.speed));
 
     // steering turns the car; the momentum follows as the tyres grip
     this.steer += (input.steer - this.steer) * (1 - Math.pow(0.001, dt));
@@ -184,11 +191,28 @@ export class Patatbak implements Body {
     const cornering = Math.min(1, Math.max(0, (Math.abs(this.steer) * Math.abs(this.speed)) / TOP_SPEED - 0.6) / 0.4);
     const grip = input.handbrake ? HANDBRAKE_GRIP : GRIP - (GRIP - SLIDE_GRIP) * cornering;
     this.slip = wrapAngle(this.slip - yaw) * Math.exp(-grip * dt);
-    if (input.handbrake) this.speed *= 1 - 0.6 * dt;
+    if (input.handbrake) {
+      this.slip = Math.max(-MAX_DRIFT_ANGLE, Math.min(MAX_DRIFT_ANGLE, this.slip));
+      this.speed *= 1 - 0.25 * dt;
+    }
     this.speed *= 1 - 0.5 * Math.abs(Math.sin(this.slip)) * dt; // sliding scrubs speed
+    this.driftBoost(dt, input.handbrake);
 
     this.move(dt, player);
     this.animate(dt, (this.speed - before) / Math.max(dt, 1e-3));
+  }
+
+  /** Time a proper drift (sideways, at speed); letting go after one gives a little burst of speed. */
+  private driftBoost(dt: number, handbrake: boolean): void {
+    if (handbrake && Math.abs(this.slip) > 0.2 && this.speed > 3) {
+      this.drifting += dt;
+      return;
+    }
+    if (!handbrake && this.drifting > BOOST_AFTER) {
+      this.speed = Math.min(ROAD_TOP_SPEED + BOOST_MAX, this.speed + 1.2 + Math.min(this.drifting, 2) * 0.6);
+      this.puffSmoke(6);
+    }
+    if (!handbrake) this.drifting = 0;
   }
 
   private move(dt: number, player: Player): void {
@@ -246,8 +270,15 @@ export class Patatbak implements Body {
     this.smokeTimer -= dt;
     if (Math.abs(this.slip) > 0.22 && Math.abs(this.speed) > 2 && this.smokeTimer <= 0) {
       this.smokeTimer = 0.04;
-      for (const [x, y, z] of m.rearWheelSpots) this.smoke.emit(m.root.localToWorld(this.tmp.world.set(x, y, z)));
+      this.puffSmoke(1);
     }
+  }
+
+  private puffSmoke(times: number): void {
+    const m = this.model;
+    for (let i = 0; i < times; i++)
+      for (const [x, y, z] of m.rearWheelSpots)
+        this.smoke.emit(m.root.localToWorld(this.tmp.world.set(x, y + i * 0.05, z)));
   }
 
   /** Keep the car under the player while driving; sit on the ground either way. */
@@ -259,6 +290,6 @@ export class Patatbak implements Body {
 
   /** How fast we're going, 0..1, for the HUD. */
   get pace(): number {
-    return Math.abs(this.speed) / ROAD_TOP_SPEED;
+    return Math.min(1, Math.abs(this.speed) / ROAD_TOP_SPEED);
   }
 }

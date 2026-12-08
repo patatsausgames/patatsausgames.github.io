@@ -321,8 +321,8 @@ export class Game {
     this.carButton.setDriving(true);
     this.toast.show(
       this.touchScreen
-        ? '<b>Vroem!</b>Use the buttons to drive. Tap Drift to hop, hold it to slide.'
-        : '<b>Vroem!</b>W gas, S brake, A/D steer. Space hops, hold it to drift. F to get out.',
+        ? '<b>Vroem!</b>Tap Drift to hop. Hold it and steer to slide round corners (it keeps the gas on), let go for a boost.'
+        : '<b>Vroem!</b>W gas, S brake, A/D steer. Space hops, hold it to drift, let go for a boost. F to get out.',
       5,
     );
   }

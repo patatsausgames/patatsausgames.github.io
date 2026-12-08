@@ -90,6 +90,8 @@ export class Keyboard {
 
   drive(): DriveInput {
     const on = (k: Held) => this.on(k);
-    return { throttle: on('forward') - on('back'), steer: on('left') - on('right'), handbrake: on('handbrake') === 1 };
+    // on a touch screen the Drift button sits where the gas is, so holding it keeps the gas on
+    const gas = on('forward') || (this.virtual.has('handbrake') && !on('back') ? 1 : 0);
+    return { throttle: gas - on('back'), steer: on('left') - on('right'), handbrake: on('handbrake') === 1 };
   }
 }
