@@ -7,11 +7,12 @@ import { toon } from '../render/materials';
 import { noOutline } from '../render/outlines';
 import type { WorldContext } from './context';
 import { markStatic } from '../render/staticBatch';
+import { ROAD_HALF_WIDTH } from './roads';
 
 const PATH_EDGE = 0xb8a57a;
 
 /** Builds the paths and returns points along them, so grass and bushes can keep off. */
-export function buildPaths({ scene, terrain, map }: WorldContext, nav: NavGraph): Vector3[] {
+export function buildPaths({ scene, terrain, map, roads }: WorldContext, nav: NavGraph): Vector3[] {
   const start = sph(88, 0);
   const routes = (['welcome', 'studio', 'game', 'contact'] as const).map((key) => [
     start,
@@ -47,14 +48,35 @@ export function buildPaths({ scene, terrain, map }: WorldContext, nav: NavGraph)
     while (points.length > 2 && !map.isFree(points[points.length - 1]!, 0.02)) points.pop();
     samples.push(...points);
 
-    for (const [width, lift, material] of [
-      [0.95, 0.03, edge],
-      [0.7, 0.045, sand],
-    ] as [number, number, MeshToonMaterial][]) {
-      scene.add(markStatic(ribbon(points, width, lift, material, terrain)));
+    // where a path runs along or across a road, the road takes over: draw only the stretches off it
+    for (const stretch of offRoad(points, (p) => roads.distance(p) > OFF_ROAD)) {
+      for (const [width, lift, material] of [
+        [0.95, 0.03, edge],
+        [0.7, 0.045, sand],
+      ] as [number, number, MeshToonMaterial][]) {
+        scene.add(markStatic(ribbon(stretch, width, lift, material, terrain)));
+      }
     }
   }
   return samples;
+}
+
+/** A path this far from a road's centre line (radians) clears the asphalt and its kerb. */
+const OFF_ROAD = ROAD_HALF_WIDTH + 0.06;
+
+/** Split `points` into runs where `keep` holds (each long enough to draw). */
+function offRoad(points: Vector3[], keep: (p: Vector3) => boolean): Vector3[][] {
+  const runs: Vector3[][] = [];
+  let run: Vector3[] = [];
+  for (const p of points) {
+    if (keep(p)) run.push(p);
+    else if (run.length) {
+      runs.push(run);
+      run = [];
+    }
+  }
+  runs.push(run);
+  return runs.filter((r) => r.length >= 4); // no little stubs beside the road
 }
 
 function ribbon(

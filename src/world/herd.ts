@@ -119,10 +119,13 @@ const TROT = 1.4;
 
 export class Herd {
   readonly animals: Animal[] = [];
+  private sheep: Animal[] = [];
+  private cows: Animal[] = [];
   private readonly meshes = new Map<Kind, { model: Model; meshes: InstancedMesh[] }>();
   private readonly holder = new Object3D();
   private readonly head = new Matrix4();
   private readonly nod = new Matrix4();
+  private readonly turn = new Matrix4();
   private readonly tmp = new Vector3();
   private readonly next = new Vector3();
   private readonly rand = createRandom(77);
@@ -151,6 +154,8 @@ export class Herd {
       ctx.scene.add(group);
       this.meshes.set(kind, { model, meshes: group.children as InstancedMesh[] });
     }
+    this.sheep = this.animals.filter((a) => a.kind === 'sheep');
+    this.cows = this.animals.filter((a) => a.kind === 'cow');
   }
 
   private freeSpot(): Vector3 | null {
@@ -234,7 +239,7 @@ export class Herd {
 
   private draw(): void {
     for (const [kind, { model, meshes }] of this.meshes) {
-      const herd = this.animals.filter((a) => a.kind === kind);
+      const herd = kind === 'sheep' ? this.sheep : this.cows;
       // the head and its outline are the last two meshes
       const headStart = meshes.length - 2;
       herd.forEach((a, i) => {
@@ -242,8 +247,8 @@ export class Herd {
         const dip = a.grazing ? 0.45 + Math.sin(a.phase * 2.4) * 0.12 : Math.sin(a.phase * 6) * 0.05;
         this.nod
           .makeTranslation(model.neck.x, model.neck.y, model.neck.z)
-          .multiply(new Matrix4().makeRotationX(dip))
-          .multiply(new Matrix4().makeTranslation(-model.neck.x, -model.neck.y, -model.neck.z));
+          .multiply(this.turn.makeRotationX(dip))
+          .multiply(this.turn.makeTranslation(-model.neck.x, -model.neck.y, -model.neck.z));
         meshes.forEach((mesh, k) => {
           mesh.setMatrixAt(i, k >= headStart ? this.head.multiplyMatrices(m, this.nod) : m);
         });
